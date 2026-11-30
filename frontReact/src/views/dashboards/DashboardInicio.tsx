@@ -12,7 +12,7 @@ const Q_FACT = gql`
         id_factura
         numero_factura
         monto_pendiente
-        fecha_emision
+        fecha_factura
         estado
       }
     }

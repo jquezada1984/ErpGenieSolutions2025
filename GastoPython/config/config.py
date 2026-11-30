@@ -23,7 +23,18 @@ def _require_postgres_url() -> str:
         raise RuntimeError(
             'GastoPython no soporta SQLite. Configure DATABASE_URL PostgreSQL.'
         )
-    return uri
+    return _forzar_psycopg2(uri)
+
+
+def _forzar_psycopg2(url: str) -> str:
+    """SQLAlchemy 2.1 usa psycopg 3 con postgresql://. Las imagenes traen psycopg2."""
+    value = (url or '').strip()
+    if '://' not in value:
+        return value
+    scheme, rest = value.split('://', 1)
+    if scheme.lower() in ('postgres', 'postgresql', 'postgresql+psycopg'):
+        return 'postgresql+psycopg2://' + rest
+    return value
 
 
 class Config:

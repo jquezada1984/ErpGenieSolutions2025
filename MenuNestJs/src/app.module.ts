@@ -38,6 +38,8 @@ const menuEntities = [Perfil, MenuSeccion, MenuItem, PerfilMenuPermiso];
       synchronize: false, // Importante: false en producción
       logging: process.env.NODE_ENV === 'development',
       ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false,
+      // Supabase session pool (~15): limitar por servicio para no saturar el pool
+      extra: { max: 3, idleTimeoutMillis: 30000 },
     }),
     TypeOrmModule.forFeature([
       Perfil,

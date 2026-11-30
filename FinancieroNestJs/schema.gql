@@ -22,6 +22,31 @@ A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date
 """
 scalar DateTime
 
+type DonacionFin {
+  concepto: String
+  estado: String!
+  fecha: String!
+  id_donacion: ID!
+  id_tercero: String!
+  monto: String!
+  tercero_nombre: String
+}
+
+type EmpleadoNominaFin {
+  id_usuario: ID!
+  nombre_completo: String
+  puesto_trabajo: String
+  salario: String
+}
+
+type EstadisticaFacturaFin {
+  cantidad: Int!
+  estado: String!
+  impuestos: String!
+  periodo: String!
+  total: String!
+}
+
 type Factura {
   categorias: [String!]!
   created_at: DateTime
@@ -86,12 +111,40 @@ type FormaPagoCatalogo {
   tipo_uso: String!
 }
 
+type ImpuestoEspecialFin {
+  base: String!
+  codigo: String!
+  estado: String!
+  id_impuesto_especial: ID!
+  monto: String!
+  periodo: String!
+  tasa: String!
+}
+
+type MargenMensualFin {
+  compras: String!
+  margen: String!
+  periodo: String!
+  ventas: String!
+}
+
 type Moneda {
   activo: Boolean!
   codigo: String!
   id_moneda: ID!
   nombre: String!
   simbolo_unicode: String
+}
+
+type NominaSalarioFin {
+  empleado_nombre: String
+  estado: String!
+  fecha_pago: String
+  id_nomina: ID!
+  id_usuario: String!
+  monto_bruto: String!
+  monto_neto: String!
+  periodo: String!
 }
 
 type Pago {
@@ -123,6 +176,17 @@ type PagoFactura {
   numero_factura: String
 }
 
+type PagoVarioFin {
+  concepto: String
+  estado: String!
+  fecha: String!
+  id_pago_vario: ID!
+  monto: String!
+  numero: String!
+  tercero_nombre: String
+  tipo: String!
+}
+
 type PagosPaginados {
   items: [Pago!]!
   limit: Int!
@@ -130,16 +194,64 @@ type PagosPaginados {
   total: Int!
 }
 
+type PedidoFacturableFin {
+  descripcion: String!
+  estado: String!
+  fecha: String!
+  id_factura: ID
+  id_pedido: ID!
+  id_tercero: String!
+  numero: String!
+  tercero_nombre: String
+  total: String!
+}
+
+type PrestamoFin {
+  capital: String!
+  cuota_mensual: String!
+  estado: String!
+  fecha_inicio: String!
+  id_prestamo: ID!
+  id_tercero: String!
+  numero: String!
+  plazo_meses: Int!
+  saldo: String!
+  tasa_anual: String!
+  tercero_nombre: String
+  tipo: String!
+}
+
 type Query {
   cobroCliente(id_empresa: String!, id_pago: String!): Pago
   cobrosCliente(busqueda: String, estado: String, id_empresa: String!, limit: Int = 50, page: Int = 1): PagosPaginados!
   condicionesPagoFin(id_empresa: String): [CondicionPagoCatalogo!]!
+  donacionesEmpresa(id_empresa: String!): [DonacionFin!]!
+  empleadosNomina(id_empresa: String!): [EmpleadoNominaFin!]!
+  estadisticasFacturas(es_cliente: Boolean!, id_empresa: String!): [EstadisticaFacturaFin!]!
   facturaCliente(id_empresa: String!, id_factura: String!): Factura
   facturaProveedor(id_empresa: String!, id_factura: String!): Factura
-  facturasCliente(busqueda: String, estado: String, id_empresa: String!, id_tercero: String, limit: Int = 50, page: Int = 1, solo_pendientes: Boolean = false): FacturasClientePaginadas!
-  facturasProveedor(busqueda: String, estado: String, id_empresa: String!, id_tercero: String, limit: Int = 50, page: Int = 1, solo_pendientes: Boolean = false): FacturasClientePaginadas!
+  facturasCliente(busqueda: String, estado: String, id_empresa: String!, id_tercero: String, limit: Int = 50, page: Int = 1, solo_pendientes: Boolean = false, tipo_factura: String): FacturasClientePaginadas!
+  facturasProveedor(busqueda: String, estado: String, id_empresa: String!, id_tercero: String, limit: Int = 50, page: Int = 1, solo_pendientes: Boolean = false, tipo_factura: String): FacturasClientePaginadas!
   formasPagoFin(id_empresa: String, tipoUso: String): [FormaPagoCatalogo!]!
+  impuestosEspeciales(codigo: String!, id_empresa: String!): [ImpuestoEspecialFin!]!
+  margenesMensuales(id_empresa: String!): [MargenMensualFin!]!
   monedasFin: [Moneda!]!
+  nominasSalario(id_empresa: String!): [NominaSalarioFin!]!
   pagoProveedor(id_empresa: String!, id_pago: String!): Pago
   pagosProveedor(busqueda: String, estado: String, id_empresa: String!, limit: Int = 50, page: Int = 1): PagosPaginados!
+  pagosVariosEmpresa(id_empresa: String!): [PagoVarioFin!]!
+  pedidosFacturables(id_empresa: String!): [PedidoFacturableFin!]!
+  prestamosEmpresa(id_empresa: String!): [PrestamoFin!]!
+  reporteDocumentosFin(clase: String!, id_empresa: String!): [ReporteDocumentoFin!]!
+}
+
+type ReporteDocumentoFin {
+  estado: String!
+  fecha: String!
+  id: ID!
+  numero: String
+  referencia: String
+  tercero_nombre: String
+  tipo: String!
+  total: String!
 }

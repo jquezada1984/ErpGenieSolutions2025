@@ -1,0 +1,58 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+type PedidoProveedor {
+  created_at: DateTime!
+  estado: Boolean!
+  estado_pedido: String!
+  fecha_entrega_prevista: String
+  fecha_pedido: String!
+  id_empresa: ID!
+  id_pedido_proveedor: ID!
+  id_tercero: ID!
+  lineas: [PedidoProveedorLinea!]
+  nota_interna: String
+  nota_publica: String
+  numero: String!
+  subtotal: Float!
+  total: Float!
+  total_impuestos: Float!
+  updated_at: DateTime!
+}
+
+type PedidoProveedorLinea {
+  cantidad: Float!
+  cantidad_recibida: Float!
+  descripcion: String!
+  estado: Boolean!
+  id_item: ID
+  id_pedido_proveedor: ID!
+  id_pedido_proveedor_linea: ID!
+  orden: Int!
+  precio_unitario: Float!
+}
+
+type Query {
+  pedidoProveedor(id_empresa: ID!, id_pedido_proveedor: ID!): PedidoProveedor
+  pedidosProveedor(estado_pedido: String, id_empresa: ID!): [PedidoProveedor!]!
+  recepcion(id_empresa: ID!, id_recepcion: ID!): Recepcion
+  recepciones(id_empresa: ID!, id_origen: ID, modulo_origen: String): [Recepcion!]!
+}
+
+type Recepcion {
+  estado: Boolean!
+  estado_recepcion: String!
+  fecha_recepcion: String
+  id_empresa: ID!
+  id_origen: ID
+  id_recepcion: ID!
+  id_tercero: ID!
+  modulo_origen: String
+  recepcion_ref: String!
+}

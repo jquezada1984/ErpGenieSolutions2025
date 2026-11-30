@@ -1,0 +1,20 @@
+---
+description: Estándares generales del proyecto — TypeScript estricto, nombres y contratos (alineado a la realidad del repo)
+globs: "**/*.ts,**/*.tsx"
+alwaysApply: false
+---
+
+# Estándares Generales del Proyecto
+
+Alineado a la regla principal `erp-arquitectura-modulos.mdc` (KORVENA).
+
+- **Lenguaje**: TypeScript en modo estricto (`strict: true`). Evita el uso de `any`; utiliza `unknown` o tipos específicos. Migración incremental del legado: al tocar un archivo, elimina `any` nuevos o existentes en ese archivo.
+- **Nombres** (según convención **actual** del monorepo):
+  - Carpetas de dominio / servicios: como ya existen (`ItemNestJs`, `frontReact`, `gateway-api`).
+  - NestJS (bajo `*NestJs/src`): archivos y carpetas de módulo en `kebab-case` (ej. `pedido-proveedor.service.ts`, `entities/`).
+  - React vistas y componentes de pantalla en `frontReact/src/views/**` (y muchos `components`): **`PascalCase`** (ej. `NuevoProducto.tsx`, `SeccionItemGeneral.tsx`) — **no** forzar kebab-case aquí.
+  - Utils/hooks: `camelCase` o `kebab-case` según el patrón del directorio vecino.
+  - Clases, Interfaces, Types y Componentes React: `PascalCase`.
+  - Variables, funciones y métodos: `camelCase`.
+- **Contratos compartidos**: Prioriza la sincronización de tipos entre los DTOs / objetos GraphQL de NestJS y las interfaces de consumo en React (`frontReact`).
+- **Código limpio**: Funciones pequeñas con responsabilidad única. Evita comentarios obvios; documenta solo lógica de negocio compleja con JSDoc.

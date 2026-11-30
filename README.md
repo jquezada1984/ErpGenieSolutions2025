@@ -524,6 +524,119 @@ docker-compose -f docker-compose.dev.yml restart frontend
 
 ## 🧪 Testing
 
+Hay dos familias de pruebas:
+
+| Tipo | Qué hace | ¿Abre el navegador? |
+|------|----------|---------------------|
+| **Unitarias** | Comprueban funciones y rutas con datos simulados, sin pantalla | No |
+| **Visuales (Playwright)** | Entran al ERP, mueven el cursor y recorren pantallas | Sí, con `test:e2e:visual` |
+
+### **Unitarias — frontend**
+
+En `frontReact` (Vitest):
+
+```bash
+cd frontReact
+npm test
+npm run test:watch
+npm run test:coverage
+```
+
+### **Unitarias — NestJS (Jest)**
+
+En la carpeta del servicio, el comando común es `npm test`.
+
+| Servicio | Comandos |
+|----------|----------|
+| `InicioNestJs`, `TerceroNestJs`, `ItemNestJs`, `InventarioNestJs`, `ContabilidadNestJs`, `FinancieroNestJs` | `npm test`, `npm run test:watch`, `npm run test:cov`, `npm run test:e2e` |
+| `GastoNestJs`, `ComercialNestJs` | `npm test`, `npm run test:watch` |
+| `MenuNestJs`, `BancoCajaNestJs` | `npm test` |
+
+```bash
+cd ItemNestJs && npm test
+cd ComercialNestJs && npm test
+```
+
+
+Ejemplo de Financiero (reportes, donaciones y notas):
+
+```bash
+cd FinancieroNestJs
+npm test -- src/services/pendientes-lectura.service.spec.ts src/resolvers/financiero.resolver.spec.ts
+```
+
+### **Unitarias — gateway**
+
+```bash
+cd gateway-api
+npm test
+npm run test:coverage
+```
+
+### **Unitarias — Python (pytest)**
+
+```bash
+cd FinancieroPython
+python -m pytest
+
+cd GastoPython
+python -m pytest
+
+cd InventarioPython
+python -m pytest
+
+cd ItemPython
+python -m pytest -q
+
+cd ComercialPython
+python -m pytest -q
+
+cd InicioPython
+python -m pytest
+
+cd ContabilidadWorker
+python -m pytest
+```
+
+
+Solo las rutas nuevas de Financiero (donaciones y notas, sin base de datos):
+
+```bash
+cd FinancieroPython
+python -m pytest tests/test_pendientes_routes.py tests/test_factura_calc.py
+```
+
+### **Visuales — se ve el mouse en la pantalla**
+
+Playwright abre Chromium, inicia sesión y recorre facturas, notas de crédito, notas de débito, donaciones, márgenes y estadísticas. Un punto rojo sigue al cursor y avanza despacio.
+
+Requisitos: front en `http://localhost:3000`, gateway en marcha, y `frontReact/.env.e2e` (copiar de `frontReact/.env.e2e.example`) con `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`.
+
+```bash
+cd frontReact
+npx playwright install chromium
+npm run test:e2e:visual
+```
+
+`test:e2e:visual` fija `E2E_HEADED=1` y lanza el spec `e2e/visual-financiero.spec.ts` con ventana (`--headed`). En CI ese mismo spec corre sin ventana y se omite si no hay credenciales.
+
+Otras formas de Playwright, en `frontReact`:
+
+```bash
+npm run test:e2e
+npm run test:e2e:smoke
+npm run test:e2e:config
+npm run test:e2e:ui
+```
+
+| Comando | Uso |
+|---------|-----|
+| `test:e2e` | Toda la carpeta `e2e` (headless) |
+| `test:e2e:smoke` | Login y listado de facturas (`@smoke`) |
+| `test:e2e:config` | Configuración multiempresa (`@config`) |
+| `test:e2e:ui` | Inspector de Playwright para ver y relanzar cada paso |
+| `test:e2e:visual` | Ventana real, cursor visible, recorrido de Finanzas |
+
 ### **Probar Sistema de Errores:**
 1. Intentar crear empresa con RUC duplicado
 2. Intentar crear empresa con email duplicado

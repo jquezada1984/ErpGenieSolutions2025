@@ -1,7 +1,9 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 const base = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002').replace(/\/$/, '');
 const client = axios.create({ baseURL: `${base}/api/config` });
+attachUnauthorizedInterceptor(client);
 
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('accessToken');

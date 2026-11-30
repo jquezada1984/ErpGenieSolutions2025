@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 // URL base del Gateway Fastify
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
@@ -10,6 +11,7 @@ const gatewayClient = axios.create({
     'Content-Type': 'application/json',
   },
 });
+attachUnauthorizedInterceptor(gatewayClient);
 
 // Interceptor para enviar token en peticiones GraphQL/REST (mismo comportamiento que Apollo)
 gatewayClient.interceptors.request.use((config) => {

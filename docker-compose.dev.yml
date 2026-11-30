@@ -230,6 +230,141 @@ services:
       - erp-network
     command: ["npm", "run", "start:dev"]
 
+  # ItemNestJs (GraphQL) - Desarrollo
+  item-nestjs-service:
+    build:
+      context: ./ItemNestJs
+      dockerfile: Dockerfile.dev
+    container_name: erp-item-nestjs-service-dev
+    env_file:
+      - ./InicioNestJs/.env
+    environment:
+      - NODE_ENV=development
+      - PORT=3011
+      - CORS_ORIGINS=http://localhost:3002
+      - TZ=America/Guayaquil
+    ports:
+      - "3011:3011"
+    volumes:
+      - ./ItemNestJs:/app
+      - /app/node_modules
+    networks:
+      - erp-network
+    command: ["npm", "run", "start:dev"]
+
+  # ItemPython (REST) - Desarrollo
+  item-python-service:
+    build:
+      context: ./ItemPython
+      dockerfile: Dockerfile
+    container_name: erp-item-python-service-dev
+    env_file:
+      - ./InicioNestJs/.env
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - CORS_ORIGINS=http://localhost:3002
+      - FLASK_ENV=development
+      - PORT=3012
+      - TZ=America/Guayaquil
+    ports:
+      - "3012:3012"
+    volumes:
+      - ./ItemPython:/app
+      - item_python_dev_data:/app/data
+    networks:
+      - erp-network
+    command: ["python", "app.py"]
+
+  # InventarioNestJs (GraphQL) - Desarrollo
+  inventario-nestjs-service:
+    build:
+      context: ./InventarioNestJs
+      dockerfile: Dockerfile.dev
+    container_name: erp-inventario-nestjs-service-dev
+    env_file:
+      - ./InicioNestJs/.env
+    environment:
+      - NODE_ENV=development
+      - PORT=3013
+      - CORS_ORIGINS=http://localhost:3002
+      - TZ=America/Guayaquil
+    ports:
+      - "3013:3013"
+    volumes:
+      - ./InventarioNestJs:/app
+      - /app/node_modules
+    networks:
+      - erp-network
+    command: ["npm", "run", "start:dev"]
+
+  # InventarioPython (REST) - Desarrollo
+  inventario-python-service:
+    build:
+      context: ./InventarioPython
+      dockerfile: Dockerfile
+    container_name: erp-inventario-python-service-dev
+    env_file:
+      - ./InicioNestJs/.env
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - CORS_ORIGINS=http://localhost:3002
+      - FLASK_ENV=development
+      - PORT=3014
+      - TZ=America/Guayaquil
+    ports:
+      - "3014:3014"
+    volumes:
+      - ./InventarioPython:/app
+      - inventario_python_dev_data:/app/data
+    networks:
+      - erp-network
+    command: ["python", "app.py"]
+
+  # ComercialNestJs (GraphQL) - Desarrollo
+  comercial-nestjs-service:
+    build:
+      context: ./ComercialNestJs
+      dockerfile: Dockerfile.dev
+    container_name: erp-comercial-nestjs-service-dev
+    env_file:
+      - ./InicioNestJs/.env
+    environment:
+      - NODE_ENV=development
+      - PORT=3019
+      - CORS_ORIGINS=http://localhost:3002
+      - TZ=America/Guayaquil
+    ports:
+      - "3019:3019"
+    volumes:
+      - ./ComercialNestJs:/app
+      - /app/node_modules
+    networks:
+      - erp-network
+    command: ["npm", "run", "start:dev"]
+
+  # ComercialPython (REST) - Desarrollo
+  comercial-python-service:
+    build:
+      context: ./ComercialPython
+      dockerfile: Dockerfile
+    container_name: erp-comercial-python-service-dev
+    env_file:
+      - ./InicioNestJs/.env
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - CORS_ORIGINS=http://localhost:3002
+      - FLASK_ENV=development
+      - PORT=3020
+      - TZ=America/Guayaquil
+    ports:
+      - "3020:3020"
+    volumes:
+      - ./ComercialPython:/app
+      - comercial_python_dev_data:/app/data
+    networks:
+      - erp-network
+    command: ["python", "app.py"]
+
   # Gateway API (Fastify) - Desarrollo
   gateway-api:
     build:
@@ -248,6 +383,12 @@ services:
       - FINANCIERO_PY_BASE_URL=http://financiero-python-service:5001
       - FINANCIERO_NEST_GQL_URL=http://financiero-nestjs-service:3007
       - BANCO_CAJA_NEST_GQL_URL=http://banco-caja-nestjs-service:3016
+      - ITEM_NEST_GQL_URL=http://item-nestjs-service:3011
+      - ITEM_PY_BASE_URL=http://item-python-service:3012
+      - INVENTARIO_NEST_GQL_URL=http://inventario-nestjs-service:3013
+      - INVENTARIO_PY_BASE_URL=http://inventario-python-service:3014
+      - COMERCIAL_NEST_GQL_URL=http://comercial-nestjs-service:3019
+      - COMERCIAL_PY_BASE_URL=http://comercial-python-service:3020
       - DOCUMENT_API_BASE_URL=http://document-api:5010
       - GATEWAY_PORT=3002
       - CORS_ORIGIN=http://localhost:3000,http://localhost:5173,http://host.docker.internal:3000
@@ -271,6 +412,12 @@ services:
       - financiero-python-service
       - financiero-nestjs-service
       - banco-caja-nestjs-service
+      - item-nestjs-service
+      - item-python-service
+      - inventario-nestjs-service
+      - inventario-python-service
+      - comercial-nestjs-service
+      - comercial-python-service
       - rabbitmq
       - contabilidad-worker
       - document-api
@@ -394,6 +541,9 @@ volumes:
   tercero_python_dev_data:
   contabilidad_python_dev_data:
   financiero_python_dev_data:
+  item_python_dev_data:
+  inventario_python_dev_data:
+  comercial_python_dev_data:
 
 networks:
   erp-network:

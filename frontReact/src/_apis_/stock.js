@@ -2,6 +2,7 @@
  * API escritura Stock / Almacenes / Kardex vía Gateway → InventarioPython.
  */
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
 
@@ -9,6 +10,7 @@ const apiClient = axios.create({
   baseURL: GATEWAY_URL,
   headers: { 'Content-Type': 'application/json' },
 });
+attachUnauthorizedInterceptor(apiClient);
 
 apiClient.interceptors.request.use(
   (config) => {

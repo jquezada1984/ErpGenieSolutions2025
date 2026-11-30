@@ -322,6 +322,43 @@ services:
       - erp-network
 
   # =========================
+  # ComercialNestJs (GraphQL — lectura pedidos proveedor)
+  # =========================
+  comercial-nestjs-service:
+    build:
+      context: ./ComercialNestJs
+      dockerfile: Dockerfile
+    container_name: erp-comercial-nestjs-service
+    environment:
+      - NODE_ENV=production
+      - PORT=3019
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - JWT_SECRET=${JWT_SECRET_KEY:-your-secret-key-here}
+    ports:
+      - "3019:3019"
+    networks:
+      - erp-network
+
+  # =========================
+  # ComercialPython (REST — escritura pedidos / recepción)
+  # =========================
+  comercial-python-service:
+    build:
+      context: ./ComercialPython
+      dockerfile: Dockerfile
+    container_name: erp-comercial-python-service
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-secret-key-here}
+      - FLASK_ENV=production
+      - PORT=3020
+    ports:
+      - "3020:3020"
+    networks:
+      - erp-network
+
+  # =========================
   # GastoNestJs (GraphQL — SOLO LECTURA)
   # Puerto 3017 NO publicado al host: solo erp-network / Gateway
   # =========================
@@ -409,6 +446,10 @@ services:
       - INVENTARIO_PY_BASE_URL=http://inventario-python-service:3014
       - INVENTARIO_NEST_GQL_URL=http://inventario-nestjs-service:3013
 
+      # ✅ Canales específicos Comercial
+      - COMERCIAL_NEST_GQL_URL=http://comercial-nestjs-service:3019
+      - COMERCIAL_PY_BASE_URL=http://comercial-python-service:3020
+
       # ✅ Canales específicos Tercero
       - TERCERO_PY_BASE_URL=http://tercero-python-service:3004
       - TERCERO_PY_TIMEOUT=15000
@@ -477,6 +518,10 @@ services:
       inventario-python-service:
         condition: service_started
       inventario-nestjs-service:
+        condition: service_started
+      comercial-nestjs-service:
+        condition: service_started
+      comercial-python-service:
         condition: service_started
     networks:
       - erp-network

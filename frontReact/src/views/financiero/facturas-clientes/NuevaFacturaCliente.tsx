@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gql, useApolloClient, useQuery } from '@apollo/client';
 import AsyncSelect from 'react-select/async';
 import type { SingleValue, StylesConfig, GroupBase } from 'react-select';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -117,7 +117,10 @@ const NuevaFacturaCliente = () => {
   });
 
   const [clienteOpcion, setClienteOpcion] = useState<ClienteOpcion | null>(null);
-  const [tipoFactura, setTipoFactura] = useState('estandar');
+  const [searchParams] = useSearchParams();
+  const [tipoFactura, setTipoFactura] = useState(
+    searchParams.get('tipo') === 'plantilla' ? 'plantilla' : 'estandar',
+  );
   const [fechaFactura, setFechaFactura] = useState(() => new Date().toISOString().slice(0, 10));
   const [idCondicionPago, setIdCondicionPago] = useState('');
   const [idFormaPago, setIdFormaPago] = useState('');

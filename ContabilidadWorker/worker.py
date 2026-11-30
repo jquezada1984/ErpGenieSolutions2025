@@ -46,6 +46,17 @@ def _post(path: str, id_empresa: str, body: dict) -> dict:
     return res.json() if res.content else {}
 
 
+_DOCUMENTO_EVENTOS = {
+    'financiero.nota.creada': 'NOTA',
+    'financiero.donacion.validada': 'DONACION',
+    'financiero.prestamo.registrado': 'PRESTAMO',
+    'financiero.prestamo.cancelado': 'PRESTAMO_CANCELAR',
+    'financiero.nomina.validada': 'NOMINA',
+    'financiero.pago_vario.validado': 'PAGO_VARIO',
+    'financiero.impuesto.validado': 'IMPUESTO',
+}
+
+
 def procesar_evento(payload: dict) -> None:
     event = payload.get('event') or ''
     id_empresa = payload.get('id_empresa')
@@ -75,8 +86,39 @@ def procesar_evento(payload: dict) -> None:
         logger.info('OK ajuste inventario %s → %s', id_origen, data)
         return
 
+    if event in _DOCUMENTO_EVENTOS or payload.get('tipo_documento'):
+        tipo_doc = payload.get('tipo_documento') or _DOCUMENTO_EVENTOS.get(event)
+        id_documento = (
+            payload.get('id_documento')
+            or payload.get('id_nota')
+            or payload.get('id_donacion')
+            or payload.get('id_prestamo')
+            or payload.get('id_nomina')
+            or payload.get('id_pago_vario')
+            or payload.get('id_impuesto')
+        )
+        if not id_documento:
+            raise ValueError('Evento documento sin id_documento')
+        if not tipo_doc:
+            raise ValueError('Evento documento sin tipo_documento')
+        logger.info(
+            'Procesando documento %s tipo=%s empresa %s',
+            id_documento,
+            tipo_doc,
+            id_empresa,
+        )
+        data = _post(
+            '/api/transferencia-contable/procesar-documento',
+            id_empresa,
+            {'tipo_documento': tipo_doc, 'id_documento': id_documento},
+        )
+        logger.info('OK documento %s → %s', id_documento, data)
+        return
+
     es_pago = event.endswith('pago.registrado') or (
-        bool(payload.get('id_pago')) and not event.endswith('factura.validada')
+        bool(payload.get('id_pago'))
+        and not event.endswith('factura.validada')
+        and not event.endswith('pago_vario.validado')
     )
     if es_pago:
         id_pago = payload.get('id_pago')

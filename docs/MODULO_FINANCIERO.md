@@ -103,10 +103,36 @@ API front: `frontReact/src/_apis_/financiero.js`. Multiempresa: `useConfigEmpres
 
 PDF y correo: [DOCUMENTOS_Y_MAIL.md](./DOCUMENTOS_Y_MAIL.md) (DocumentApi ReportLab + MailWorker Rabbit).
 
-## Pendiente (P1+)
+## Módulos extendidos
 
-- Plantillas recurrentes y estadísticas de pantalla
-- Conciliación / remesas
-- Impuestos y salarios
+Aplicar en la base:
+
+- `docs/sql/2026-10-19_financiero_modulos_pendientes.sql` — donaciones, pedidos, préstamos, nómina, pagos varios, impuestos especiales
+- `docs/sql/2026-10-19_reportes_facturas_notas.sql` — notas crédito/débito y menú de reportes
+- `docs/sql/2026-11-08_asientos_conciliacion_remesas.sql` — asiento automático, conciliación bancaria y remesas
+
+Incluye:
+
+- Plantillas de factura (tipo `plantilla`) y generación de borrador
+- Estadísticas de facturas cliente y proveedor
+- Márgenes mensuales (ventas validadas − compras validadas)
+- Pedidos facturables, donaciones, préstamos, pagos varios
+- Impuestos especiales (SOCIAL, IGST, CGST, SGST)
+- Nómina básica sobre usuarios con `es_empleado`
+- Reportes de facturas, notas de crédito y notas de débito
+
+### Asiento automático (Financiero → Contabilidad)
+
+Al validar (o crear, si nace validado) se publica un evento Rabbit (`financiero.*`) y ContabilidadWorker llama a `POST /api/transferencia-contable/procesar-documento` → `sp_contab_asiento_documento` (diario OD). Documentos: nota, donación, préstamo (alta/cancelación), nómina, pago vario, impuesto especial. Si ya hay `id_asiento_contable`, no se duplica. Cuentas desde `cuenta_contable_defecto` (incluye `NOMINA_GASTO` e `IMPUESTO_ESPECIAL`).
+
+### Conciliación y remesas (Banco/Cajas)
+
+| Ruta | Uso |
+|------|-----|
+| `/banco-cajas/conciliacion` | Conciliación por cuenta + periodo (`sp_banco_conciliar` / reabrir) |
+| `/banco-cajas/remesas` | Listado de remesas de cobros |
+| `/banco-cajas/remesas/nueva` | Agrupar cobros y depositar en cuenta (`sp_banco_remesa_*`) |
+
+El depósito de remesa crea el movimiento bancario; no genera otro asiento (el cobro ya se contabilizó al validarse).
 
 Ver también: [MODULO_CONTABILIDAD.md](./MODULO_CONTABILIDAD.md), [ARQUITECTURA_RABBIT_WORKERS.md](./ARQUITECTURA_RABBIT_WORKERS.md).

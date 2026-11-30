@@ -21,6 +21,7 @@ import ReactTable from 'react-table';
 import 'react-table/react-table.css';
 import { useConfigEmpresaScope } from '../../../hooks/useConfigEmpresaScope';
 import ConfigEmpresaBar from '../../../components/ConfigEmpresaBar';
+import { useLocation } from 'react-router-dom';
 import { crearCambioMasivoStock, completarCambioMasivoStock } from '../../../_apis_/stock';
 
 const LISTADO = gql`
@@ -169,16 +170,21 @@ const CambioMasivoStock: React.FC = () => {
     [idEmpresa]
   );
 
+  const location = useLocation();
+  const esRegularizacion = String(location.pathname || '').includes('regularizacion');
+  const titulo = esRegularizacion ? 'Regularización de inventario' : 'Cambio masivo de stock';
+  const botonNuevo = esRegularizacion ? 'Nueva regularización' : 'Nuevo cambio masivo';
+
   return (
     <Container fluid className="py-3">
       <Card>
         <CardBody>
           <div className="d-flex justify-content-between align-items-center mb-3">
             <CardTitle tag="h4" className="mb-0">
-              Cambio masivo de stock
+              {titulo}
             </CardTitle>
             <Button color="primary" disabled={!idEmpresa} onClick={() => setModal(true)}>
-              Nuevo cambio masivo
+              {botonNuevo}
             </Button>
           </div>
           <ConfigEmpresaBar scope={scope} hideWhenEmpresa emptyMessage="Seleccione una empresa" />

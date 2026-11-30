@@ -1,0 +1,26 @@
+---
+description: Estándares de componentes visuales, formularios y accesibilidad (React)
+globs: "**/components/**/*.tsx,**/frontReact/src/views/**/*.tsx"
+alwaysApply: false
+---
+
+# Componentes y Formularios (React)
+
+- Aplica a `frontReact` (Vite + React). Prioriza patrones del proyecto (Reactstrap, react-hook-form, etc.) sin inventar Next.js salvo que el archivo sea App Router.
+- Mantén los componentes pequeños y con una sola responsabilidad (< 150 líneas idealmente). Si crece, extrae subcomponentes o hooks.
+- Maneja siempre los estados de carga (`loading` / `isPending` / `isSubmitting`), estado vacío y mensaje de error claro para el usuario (sin SQL ni stack traces).
+- En mutaciones: deshabilita el botón de envío mientras carga y muestra feedback visible (Alert / toast / texto).
+- Asegura accesibilidad básica: etiquetas `<label>` vinculadas a inputs (`htmlFor` / `id`), atributos `aria-*` en elementos interactivos y navegación por teclado funcional.
+- No uses `any` en props; tipa props y callbacks de forma explícita.
+
+```tsx
+// ✅ GOOD
+<label htmlFor="producto_ref">Código</label>
+<input id="producto_ref" name="producto_ref" aria-invalid={!!error} aria-describedby={error ? 'producto_ref-err' : undefined} />
+{error && <span id="producto_ref-err" role="alert">{error}</span>}
+<button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Guardar'}</button>
+
+// ❌ BAD — sin label, sin feedback de error/carga
+<input name="producto_ref" />
+<button type="submit">Guardar</button>
+```

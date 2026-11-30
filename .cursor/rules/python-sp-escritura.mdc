@@ -1,0 +1,48 @@
+---
+description: Backend Python — detalle de SP/fn (complementa acceso-bd-solo-sp). No migrar legado hasta que se indique
+globs: "**/*.py"
+alwaysApply: false
+---
+
+# Backend Python — Stored Procedures / funciones
+
+Alineado a `erp-arquitectura-modulos.mdc` y a la regla corta **`acceso-bd-solo-sp.mdc`** (alwaysApply).
+
+## Relación entre reglas SP
+
+| Regla | Rol |
+|-------|-----|
+| `acceso-bd-solo-sp.mdc` | Norma corta siempre activa (Python + C#) |
+| **Esta** (`python-sp-escritura.mdc`) | Detalle: validación, IN/OUT, transacciones, mensajes al cliente |
+
+No contradecir `acceso-bd-solo-sp`: lectura Python vía **`fn_…` / `CALL sp_…`**; escritura vía **SP**.
+
+## Regla de oro
+
+- **PROHIBIDO** SQL ad-hoc (`SELECT`/`INSERT`/`UPDATE`/`DELETE`/`DDL` embebidos) y **ORM de escritura** (`session.add`, etc.) en código **nuevo**.
+- Lectura permitida solo como: `SELECT * FROM fn_…(...)` o `CALL sp_…` ya existentes.
+- Escritura: `CALL sp_{dominio}_{accion}(...)` (crear/actualizar/anular). Crear el objeto en `docs/sql/sp/` **antes** de usarlo.
+- Capas: schemas (Marshmallow/Pydantic) → service → repository (solo invocación SP/fn).
+
+## No migrar legado hasta indicación
+
+- **No migrar** archivos/flujos Python existentes (ORM o SQL legado) a SP **hasta que el usuario lo indique explícitamente**.
+- Al tocar un flujo legado: no añadir queries/ORM **nuevos**; si el usuario pide la migración, entonces sí pasar a SP/fn.
+
+## Validación y parámetros
+
+- Validar payload con schemas tipados.
+- Argumentos **parametrizados** (`%s`, `:nombre`, `callproc`); nunca `f-string` SQL.
+- Respetar IN / OUT / INOUT; incluir `p_id_empresa` y auditoría cuando aplique.
+- En UPDATE: `None` → `NULL` para opcionales (COALESCE en SP).
+
+## Transacciones y respuestas
+
+- `commit` / `rollback` según el driver (salvo SP autónomo incompatible).
+- Evaluar OUT / códigos del SP.
+- Al cliente (gateway/front): mensajes claros; detalle técnico solo en logs (sin SQL ni nombres internos de SP).
+
+## Calidad
+
+- Type hints completos.
+- Nombres de SP/fn como constantes/enums tipados.

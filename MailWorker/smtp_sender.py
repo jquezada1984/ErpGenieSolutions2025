@@ -28,7 +28,7 @@ def enviar(
     msg = EmailMessage()
     msg['Subject'] = asunto or '(sin asunto)'
     from_addr = os.getenv('SMTP_FROM') or os.getenv('SMTP_USER') or 'noreply@localhost'
-    from_name = os.getenv('SMTP_FROM_NAME') or 'ERP Genie'
+    from_name = os.getenv('SMTP_FROM_NAME') or 'KORVENA'
     msg['From'] = f'{from_name} <{from_addr}>'
     msg['To'] = ', '.join(to_list)
     if cc:

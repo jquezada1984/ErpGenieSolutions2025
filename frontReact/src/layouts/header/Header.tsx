@@ -15,7 +15,7 @@ import {
 } from 'reactstrap';
 import { MessageSquare } from 'react-feather';
 import * as Icon from 'react-feather';
-import LogoWhite from '../../assets/images/logos/xtreme-white-icon.svg';
+import BrandMark from '../logo/BrandMark';
 import MessageDD from './MessageDD';
 import NotificationDD from './NotificationDD';
 import user1 from '../../assets/images/users/user1.jpg';
@@ -24,7 +24,7 @@ import { ToggleMiniSidebar, ToggleMobileSidebar } from '../../store/customizer/C
 import ProfileDD from './ProfileDD';
 import store from '../../store/Store';
 import { setMainMenu } from '../../store/MainMenuSlice';
-import { usePermissions } from '../../components/authGurad/usePermissions';
+import { usePermissions } from '../../components/authGurad/PermissionsProvider';
 import { useEffect } from 'react';
 import './HeaderMenu.css';
 
@@ -41,14 +41,15 @@ const Header = () => {
   const selectedMenu = useSelector((state: RootState) => state.mainMenu.selected);
   
   // Hook de permisos: menuLateral = secciones con permisos (100% desde BD)
-  const { 
-    menuLateral, 
-    cargarOpcionesMenuSuperior, 
+  const {
+    menuLateral,
+    cargarOpcionesMenuSuperior,
     cargarMenuLateral,
-    loading: loadingPermisos 
+    loadingMenuPrincipal,
+    error: errorPermisos,
   } = usePermissions();
 
-  // Cargar secciones y opciones cuando el usuario esté autenticado
+  // Cargar secciones y opciones cuando el usuario esté autenticado (una sola vez por perfil)
   useEffect(() => {
     if (user?.id_perfil) {
       cargarOpcionesMenuSuperior(user.id_perfil);
@@ -56,11 +57,13 @@ const Header = () => {
     } else {
       dispatch(setMainMenu(''));
     }
-  }, [user?.id_perfil, cargarOpcionesMenuSuperior, cargarMenuLateral, dispatch]);
+    // Intencionalmente solo id_perfil: evita re-fetch por identidad de callbacks Apollo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id_perfil]);
 
   // Seleccionar primera sección permitida; si no hay secciones, limpiar selección (evita menú fantasma)
   useEffect(() => {
-    if (loadingPermisos) return;
+    if (loadingMenuPrincipal) return;
     if (!user?.id_perfil) {
       if (selectedMenu) dispatch(setMainMenu(''));
       return;
@@ -73,7 +76,8 @@ const Header = () => {
     if (!seleccionValida) {
       dispatch(setMainMenu(menuLateral[0].id_seccion));
     }
-  }, [menuLateral, selectedMenu, dispatch, loadingPermisos, user?.id_perfil]);
+  }, [menuLateral, selectedMenu, dispatch, loadingMenuPrincipal, user?.id_perfil]);
+
 
   const handleLogout = async () => {
     try {
@@ -105,8 +109,8 @@ const Header = () => {
         >
           <i className="bi bi-list" />
         </Button>
-        <NavbarBrand href="/" className="d-sm-block d-lg-none">
-          <img src={LogoWhite} alt="Logo" height={40} />
+        <NavbarBrand href="/" className="d-sm-block d-lg-none text-decoration-none">
+          <BrandMark light height={32} />
         </NavbarBrand>
         <Button
           color={topbarColor}
@@ -122,13 +126,17 @@ const Header = () => {
       {/******************************/}
 
       <Nav className="me-auto d-none d-lg-flex topbar-main-nav" navbar>
-        {loadingPermisos ? (
+        {loadingMenuPrincipal ? (
           <div className="d-flex align-items-center">
             <div className="spinner-border spinner-border-sm me-2" role="status">
               <span className="visually-hidden">Cargando...</span>
             </div>
             <span className="text-light">Cargando permisos...</span>
           </div>
+        ) : errorPermisos && menuLateral.length === 0 ? (
+          <span className="text-warning small px-2" title={errorPermisos}>
+            No se pudo cargar el menú
+          </span>
         ) : menuLateral.length > 0 ? (
           // Opciones 100% desde BD (menu_seccion + permisos por perfil) (igual que Terceros)
           menuLateral.map((seccion) => {

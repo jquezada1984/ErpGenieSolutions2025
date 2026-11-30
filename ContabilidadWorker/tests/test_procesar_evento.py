@@ -92,6 +92,32 @@ def test_factura_sin_id_factura_falla(mocker):
         )
 
 
+def test_donacion_validada_llama_procesar_documento(mocker):
+    post = mocker.patch.object(worker, '_post', return_value={'ok': True})
+    worker.procesar_evento(
+        {
+            'event': 'financiero.donacion.validada',
+            'id_empresa': 'emp-1',
+            'id_donacion': 'don-1',
+            'tipo_documento': 'DONACION',
+            'id_documento': 'don-1',
+        }
+    )
+    post.assert_called_once_with(
+        '/api/transferencia-contable/procesar-documento',
+        'emp-1',
+        {'tipo_documento': 'DONACION', 'id_documento': 'don-1'},
+    )
+
+
+def test_nota_creada_sin_id_falla(mocker):
+    mocker.patch.object(worker, '_post')
+    with pytest.raises(ValueError, match='id_documento'):
+        worker.procesar_evento(
+            {'event': 'financiero.nota.creada', 'id_empresa': 'emp-1'}
+        )
+
+
 def test_post_ok(mocker):
     resp = mocker.Mock(status_code=200, content=b'{"ok":true}')
     resp.json.return_value = {'ok': True}

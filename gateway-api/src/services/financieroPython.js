@@ -44,4 +44,18 @@ module.exports = {
   crearPagoProveedor: (body, req) => proxy('POST', '/api/pagos-proveedor', body, req),
   validarPagoProveedor: (id, req) => proxy('POST', `/api/pagos-proveedor/${id}/validar`, {}, req),
   anularPagoProveedor: (id, req) => proxy('POST', `/api/pagos-proveedor/${id}/anular`, {}, req),
+
+  crearDonacion: (body, req) => proxy('POST', '/api/donaciones', body, req),
+  validarDonacion: (id, req) => proxy('POST', `/api/donaciones/${id}/validar`, {}, req),
+  crearPedidoFacturable: (body, req) => proxy('POST', '/api/pedidos-facturables', body, req),
+  facturarPedido: (id, body, req) =>
+    proxy('POST', `/api/pedidos-facturables/${id}/facturar`, body, req),
+  crearPrestamo: (body, req) => proxy('POST', '/api/prestamos', body, req),
+  cancelarPrestamo: (id, req) => proxy('POST', `/api/prestamos/${id}/cancelar`, {}, req),
+  crearNomina: (body, req) => proxy('POST', '/api/nominas-salario', body, req),
+  validarNomina: (id, req) => proxy('POST', `/api/nominas-salario/${id}/validar`, {}, req),
+  crearPagoVario: (body, req) => proxy('POST', '/api/pagos-varios', body, req),
+  validarPagoVario: (id, req) => proxy('POST', `/api/pagos-varios/${id}/validar`, {}, req),
+  crearImpuestoEspecial: (body, req) => proxy('POST', '/api/impuestos-especiales', body, req),
+  crearNotaDocumento: (body, req) => proxy('POST', '/api/notas-documento', body, req),
 };

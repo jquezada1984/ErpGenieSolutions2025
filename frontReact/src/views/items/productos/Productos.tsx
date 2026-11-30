@@ -49,6 +49,7 @@ const ITEMS_LISTADO = gql`
       codigo_barras: $codigo_barras
       id_estado_venta: $id_estado_venta
       id_estado_compra: $id_estado_compra
+      codigo_tipo_item: "PRODUCT"
     ) {
       id_item
       id_empresa
@@ -172,10 +173,10 @@ const Productos: React.FC = () => {
         setError(res.error.message);
       }
       setProductos((res.data?.itemsListado as ProductoListRow[]) || []);
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error('Error cargando productos:', e);
       setProductos([]);
-      setError(e?.message || 'Error al cargar productos');
+      setError(e instanceof Error ? e.message : 'Error al cargar productos');
     } finally {
       setLoading(false);
     }
@@ -225,9 +226,9 @@ const Productos: React.FC = () => {
         return;
       }
       await loadProductos();
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error(e);
-      setError(e?.message || 'Error al actualizar el estado');
+      setError(e instanceof Error ? e.message : 'Error al actualizar el estado');
     }
   };
 

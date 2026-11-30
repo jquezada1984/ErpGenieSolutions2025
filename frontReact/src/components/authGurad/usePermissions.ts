@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useLazyQuery, gql } from '@apollo/client';
 import { menuClient } from '../../config/apollo-client';
+
 
 // GraphQL queries para permisos - Ahora van por el gateway
 const GET_PERMISOS_POR_PERFIL = gql`
@@ -34,6 +35,9 @@ const GET_MENU_LATERAL_POR_PERFIL = gql`
         ruta
         icono
         permitido
+        parent_id
+        orden
+        es_clickable
         seccion {
           id_seccion
           nombre
@@ -43,6 +47,7 @@ const GET_MENU_LATERAL_POR_PERFIL = gql`
     }
   }
 `;
+
 
 // Una sola consulta: menú lateral completo (sección + ítems con hijos) en una ida al servidor
 const GET_MENU_LATERAL_ORDENADO = gql`
@@ -114,6 +119,9 @@ const GET_PERFIL_CON_PERMISOS = gql`
           ruta
           icono
           permitido
+          parent_id
+          orden
+          es_clickable
           seccion {
             id_seccion
             nombre
@@ -131,12 +139,16 @@ export interface PermisoMenu {
   ruta?: string;
   icono?: string;
   permitido: boolean;
+  parent_id?: string | null;
+  orden?: number;
+  es_clickable?: boolean;
   seccion: {
     id_seccion: string;
     nombre: string;
     orden: number;
   };
 }
+
 
 export interface SeccionConPermisos {
   id_seccion: string;
@@ -188,6 +200,8 @@ export interface PerfilConPermisos {
 export interface UsePermissionsReturn {
   // Estado
   loading: boolean;
+  /** Solo secciones / opciones superiores (no incluye árbol lateral). */
+  loadingMenuPrincipal: boolean;
   error: string | null;
   
   // Datos
@@ -200,6 +214,7 @@ export interface UsePermissionsReturn {
   // Funciones
   cargarPermisos: (id_perfil: string) => Promise<void>;
   cargarMenuLateral: (id_perfil: string) => Promise<void>;
+  getIdSeccionPorNombre: (nombre: string) => Promise<string | null>;
   cargarMenuLateralOrdenado: (id_seccion: string) => Promise<void>;
   limpiarMenuLateralOrdenado: () => void;
   cargarOpcionesMenuSuperior: (id_perfil: string) => Promise<void>;
@@ -211,16 +226,14 @@ export interface UsePermissionsReturn {
   obtenerItemsPorSeccion: (nombreSeccion: string) => PermisoMenu[];
 }
 
-export const usePermissions = (): UsePermissionsReturn => {
+/** Estado interno — usar vía PermissionsProvider, no directamente en Header/Sidebar. */
+export const usePermissionsState = (): UsePermissionsReturn => {
   const [permisos, setPermisos] = useState<PermisoMenu[]>([]);
   const [menuLateral, setMenuLateral] = useState<SeccionConPermisos[]>([]);
   const [menuLateralOrdenado, setMenuLateralOrdenado] = useState<MenuLateralOrdenado[]>([]);
   const [opcionesMenuSuperior, setOpcionesMenuSuperior] = useState<string[]>([]);
   const [perfilCompleto, setPerfilCompleto] = useState<PerfilConPermisos | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-
 
   // Queries GraphQL usando el cliente específico para permisos (MenuNestJs)
   const [getPermisosPorPerfil, { loading: loadingPermisos }] = useLazyQuery(GET_PERMISOS_POR_PERFIL, {
@@ -241,10 +254,10 @@ export const usePermissions = (): UsePermissionsReturn => {
   const [getPerfilConPermisos, { loading: loadingPerfil }] = useLazyQuery(GET_PERFIL_CON_PERMISOS, { client: menuClient });
   const [getIdSeccionPorNombreQuery] = useLazyQuery(GET_ID_SECCION_POR_NOMBRE, { client: menuClient });
 
-  // Actualizar loading general
-  useEffect(() => {
-    setLoading(loadingPermisos || loadingMenuLateral || loadingMenuLateralOrdenado || loadingOpciones || loadingPerfil);
-  }, [loadingPermisos, loadingMenuLateral, loadingMenuLateralOrdenado, loadingOpciones, loadingPerfil]);
+  const loadingMenuPrincipal =
+    loadingPermisos || loadingMenuLateral || loadingOpciones || loadingPerfil;
+  const loading =
+    loadingMenuPrincipal || loadingMenuLateralOrdenado;
 
   // Cargar permisos por perfil
   const cargarPermisos = useCallback(async (id_perfil: string) => {
@@ -376,18 +389,14 @@ export const usePermissions = (): UsePermissionsReturn => {
 
 
   return {
-    // Estado
     loading,
+    loadingMenuPrincipal,
     error,
-    
-    // Datos
     permisos,
     menuLateral,
     menuLateralOrdenado,
     opcionesMenuSuperior,
     perfilCompleto,
-    
-    // Funciones
     cargarPermisos,
     cargarMenuLateral,
     getIdSeccionPorNombre,
@@ -395,8 +404,6 @@ export const usePermissions = (): UsePermissionsReturn => {
     limpiarMenuLateralOrdenado,
     cargarOpcionesMenuSuperior,
     cargarPerfilCompleto,
-    
-    // Utilidades
     tienePermiso,
     tienePermisoEnModulo,
     obtenerItemsPorSeccion,

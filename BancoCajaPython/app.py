@@ -10,6 +10,8 @@ from api.banco_routes import banco_bp
 from api.cuenta_bancaria_routes import cuenta_bp
 from api.movimiento_bancario_routes import movimiento_bp
 from api.transferencia_bancaria_routes import transferencia_bp
+from api.conciliacion_routes import conciliacion_bp
+from api.remesa_routes import remesa_bp
 
 import models  # noqa: F401
 
@@ -31,6 +33,8 @@ app.register_blueprint(banco_bp, url_prefix='/api')
 app.register_blueprint(cuenta_bp, url_prefix='/api')
 app.register_blueprint(movimiento_bp, url_prefix='/api')
 app.register_blueprint(transferencia_bp, url_prefix='/api')
+app.register_blueprint(conciliacion_bp, url_prefix='/api')
+app.register_blueprint(remesa_bp, url_prefix='/api')
 
 
 @app.route('/health', methods=['GET'])

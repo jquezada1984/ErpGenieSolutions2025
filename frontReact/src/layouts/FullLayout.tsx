@@ -5,7 +5,6 @@ import Header from './header/Header';
 import Sidebar from './sidebars/vertical/Sidebar';
 import store from '../store/Store';
 import { useSessionCheck } from '../hooks/useSessionCheck';
-
 type RootState = ReturnType<typeof store.getState>;
 
 const FullLayout = () => {

@@ -11,6 +11,13 @@ logger = logging.getLogger(__name__)
 EXCHANGE = os.getenv('RABBITMQ_EXCHANGE', 'erp.events')
 ROUTING_FACTURA_VALIDADA = 'financiero.factura.validada'
 ROUTING_PAGO_REGISTRADO = 'financiero.pago.registrado'
+ROUTING_NOTA_CREADA = 'financiero.nota.creada'
+ROUTING_DONACION_VALIDADA = 'financiero.donacion.validada'
+ROUTING_PRESTAMO_REGISTRADO = 'financiero.prestamo.registrado'
+ROUTING_PRESTAMO_CANCELADO = 'financiero.prestamo.cancelado'
+ROUTING_NOMINA_VALIDADA = 'financiero.nomina.validada'
+ROUTING_PAGO_VARIO_VALIDADO = 'financiero.pago_vario.validado'
+ROUTING_IMPUESTO_VALIDADO = 'financiero.impuesto.validado'
 ROUTING_MAIL_SEND = 'mail.send'
 
 
@@ -85,6 +92,90 @@ def publish_pago_registrado(
             'tipo': tipo,
             'numero_pago': numero_pago,
         },
+    )
+
+
+def publish_documento_fin(
+    routing_key: str,
+    id_empresa: str,
+    id_documento: str,
+    tipo_documento: str,
+    extra: Dict[str, Any] | None = None,
+) -> bool:
+    payload: Dict[str, Any] = {
+        'event': routing_key,
+        'id_empresa': id_empresa,
+        'id_documento': id_documento,
+        'tipo_documento': tipo_documento,
+    }
+    if extra:
+        payload.update(extra)
+    return publish_event(routing_key, payload)
+
+
+def publish_nota_creada(id_empresa: str, id_nota: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_NOTA_CREADA, id_empresa, id_nota, 'NOTA', {'id_nota': id_nota}
+    )
+
+
+def publish_donacion_validada(id_empresa: str, id_donacion: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_DONACION_VALIDADA,
+        id_empresa,
+        id_donacion,
+        'DONACION',
+        {'id_donacion': id_donacion},
+    )
+
+
+def publish_prestamo_registrado(id_empresa: str, id_prestamo: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_PRESTAMO_REGISTRADO,
+        id_empresa,
+        id_prestamo,
+        'PRESTAMO',
+        {'id_prestamo': id_prestamo},
+    )
+
+
+def publish_prestamo_cancelado(id_empresa: str, id_prestamo: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_PRESTAMO_CANCELADO,
+        id_empresa,
+        id_prestamo,
+        'PRESTAMO_CANCELAR',
+        {'id_prestamo': id_prestamo},
+    )
+
+
+def publish_nomina_validada(id_empresa: str, id_nomina: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_NOMINA_VALIDADA,
+        id_empresa,
+        id_nomina,
+        'NOMINA',
+        {'id_nomina': id_nomina},
+    )
+
+
+def publish_pago_vario_validado(id_empresa: str, id_pago_vario: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_PAGO_VARIO_VALIDADO,
+        id_empresa,
+        id_pago_vario,
+        'PAGO_VARIO',
+        {'id_pago_vario': id_pago_vario},
+    )
+
+
+def publish_impuesto_validado(id_empresa: str, id_impuesto: str) -> bool:
+    return publish_documento_fin(
+        ROUTING_IMPUESTO_VALIDADO,
+        id_empresa,
+        id_impuesto,
+        'IMPUESTO',
+        {'id_impuesto': id_impuesto},
     )
 
 

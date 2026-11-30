@@ -180,7 +180,13 @@ const NuevoProducto: React.FC = () => {
             .join(' | ');
           setErr(flat || ax.message || 'Error de validación');
         } else {
-          setErr(d?.error || d?.detail || ax?.message || 'Error al crear el producto');
+          // Preferir mensaje de negocio; no mostrar SQL/detail técnico al usuario
+          const msg = d?.error || ax?.message || 'Error al crear el producto';
+          setErr(
+            typeof msg === 'string' && /psycopg2|UniqueViolation|INSERT INTO/i.test(msg)
+              ? 'Ya existe un producto con ese código / referencia. Use otro código.'
+              : msg
+          );
         }
       } finally {
         setLoading(false);

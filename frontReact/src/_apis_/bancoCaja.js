@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 
 
@@ -13,6 +14,7 @@ const apiClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 
 });
+attachUnauthorizedInterceptor(apiClient);
 
 
 
@@ -113,4 +115,30 @@ export const crearTransferenciaBancaria = (body) =>
 export const eliminarTransferenciaBancaria = (id) =>
 
   apiClient.delete(`/api/transferencia-bancaria/${id}`).then((r) => r.data);
+
+
+
+export const conciliarBancaria = (body) =>
+
+  apiClient.post('/api/conciliacion-bancaria', body).then((r) => r.data);
+
+export const reabrirConciliacion = (id) =>
+
+  apiClient.post(`/api/conciliacion-bancaria/${id}/reabrir`).then((r) => r.data);
+
+export const crearRemesa = (body) =>
+
+  apiClient.post('/api/remesa', body).then((r) => r.data);
+
+export const agregarPagoRemesa = (id, body) =>
+
+  apiClient.post(`/api/remesa/${id}/pagos`, body).then((r) => r.data);
+
+export const depositarRemesa = (id) =>
+
+  apiClient.post(`/api/remesa/${id}/depositar`).then((r) => r.data);
+
+export const anularRemesa = (id) =>
+
+  apiClient.post(`/api/remesa/${id}/anular`).then((r) => r.data);
 

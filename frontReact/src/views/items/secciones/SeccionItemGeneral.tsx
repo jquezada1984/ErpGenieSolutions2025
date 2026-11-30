@@ -60,6 +60,26 @@ type NaturalezaItemOption = {
   orden?: number;
 };
 
+/** Dolibarr: en productos solo Materia prima / Producto manufacturado */
+const CODIGOS_NATURALEZA_PRODUCTO = new Set(['MATERIA_PRIMA', 'PRODUCTO_TERMINADO']);
+const NOMBRES_NATURALEZA_PRODUCTO = new Set([
+  'materia prima',
+  'producto manufacturado',
+  'producto terminado',
+]);
+
+function esNaturalezaProducto(
+  opt: Pick<NaturalezaItemOption, 'codigo' | 'nombre' | 'id_naturaleza_item'>,
+  idActual?: string
+): boolean {
+  const codigo = String(opt.codigo ?? '').toUpperCase();
+  const nombre = String(opt.nombre ?? '').trim().toLowerCase();
+  if (CODIGOS_NATURALEZA_PRODUCTO.has(codigo)) return true;
+  if (NOMBRES_NATURALEZA_PRODUCTO.has(nombre)) return true;
+  const actual = String(idActual ?? '').trim();
+  return actual !== '' && opt.id_naturaleza_item === actual;
+}
+
 /** Catálogo tipo_control_inventario_item (API) */
 type TipoControlInventarioOption = {
   id_tipo_control_inventario_item: string;
@@ -256,6 +276,7 @@ const SeccionItemGeneral: React.FC<Props> = ({
   const [loadingEstadosCompra, setLoadingEstadosCompra] = useState(false);
   const [naturalezasItem, setNaturalezasItem] = useState<NaturalezaItemOption[]>([]);
   const [loadingNaturalezasItem, setLoadingNaturalezasItem] = useState(false);
+  const [errorNaturalezasItem, setErrorNaturalezasItem] = useState<string | null>(null);
   const [tiposControlInventarioItem, setTiposControlInventarioItem] = useState<TipoControlInventarioOption[]>([]);
   const [loadingTiposControlInventario, setLoadingTiposControlInventario] = useState(false);
   const [tiposControlCaducidadItem, setTiposControlCaducidadItem] = useState<TipoControlCaducidadOption[]>([]);
@@ -471,18 +492,33 @@ const SeccionItemGeneral: React.FC<Props> = ({
   useEffect(() => {
     let cancelled = false;
     setLoadingNaturalezasItem(true);
-    listarNaturalezasItem()
+    setErrorNaturalezasItem(null);
+    listarNaturalezasItem({ ambito: tipoItem === 'producto' ? 'producto' : undefined })
       .then((list) => {
         if (cancelled) return;
         const arr = Array.isArray(list) ? list : [];
-        const normalized = arr.map((item) => ({
-          id_naturaleza_item: String(item?.id_naturaleza_item ?? item?.idNaturalezaItem ?? ''),
-          nombre: String(item?.nombre ?? item?.name ?? ''),
-        }));
+        const idActual = String(data.id_naturaleza_item ?? '').trim();
+        const normalized = arr
+          .map((item) => ({
+            id_naturaleza_item: String(item?.id_naturaleza_item ?? item?.idNaturalezaItem ?? ''),
+            codigo: String(item?.codigo ?? item?.code ?? '').toUpperCase(),
+            nombre: String(item?.nombre ?? item?.name ?? ''),
+          }))
+          .filter((item) => esNaturalezaProducto(item, idActual));
         setNaturalezasItem(normalized);
+        if (normalized.length === 0) {
+          setErrorNaturalezasItem(
+            'No se pudo cargar el catálogo de naturaleza. Verifique que ItemNestJs esté en ejecución.'
+          );
+        }
       })
       .catch(() => {
-        if (!cancelled) setNaturalezasItem([]);
+        if (!cancelled) {
+          setNaturalezasItem([]);
+          setErrorNaturalezasItem(
+            'No se pudo cargar el catálogo de naturaleza. Verifique que ItemNestJs esté en ejecución.'
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingNaturalezasItem(false);
@@ -490,7 +526,7 @@ const SeccionItemGeneral: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [data.id_naturaleza_item, tipoItem]);
 
   // Catálogos control inventario + fechas: desde padre (prefetch) o misma lógica que naturaleza vía API
   useEffect(() => {
@@ -559,13 +595,14 @@ const SeccionItemGeneral: React.FC<Props> = ({
 
   const mapRowsEtiquetaApi = useCallback((rows: unknown[]) => {
     if (!Array.isArray(rows)) return [];
-    return rows.map((r: any) => {
-      const ref = String(r?.ref ?? '');
-      const nombreRaw = r?.nombre != null && String(r.nombre).trim() !== '' ? String(r.nombre) : '';
+    return rows.map((row) => {
+      const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+      const ref = String(r.ref ?? '');
+      const nombreRaw = r.nombre != null && String(r.nombre).trim() !== '' ? String(r.nombre) : '';
       const nombre = nombreRaw || ref;
-      const id = String(r?.id_etiqueta_categoria ?? r?.idEtiquetaCategoria ?? '').trim();
-      const idEmpresaRow = String(r?.id_empresa ?? r?.idEmpresa ?? '').trim();
-      const est = r?.estado;
+      const id = String(r.id_etiqueta_categoria ?? r.idEtiquetaCategoria ?? '').trim();
+      const idEmpresaRow = String(r.id_empresa ?? r.idEmpresa ?? '').trim();
+      const est = r.estado;
       const estado = est === true || est === false ? Boolean(est) : true;
       return {
         id,
@@ -573,11 +610,11 @@ const SeccionItemGeneral: React.FC<Props> = ({
         ref,
         nombre,
         descripcion:
-          r?.descripcion != null && String(r.descripcion).trim() !== ''
+          r.descripcion != null && String(r.descripcion).trim() !== ''
             ? String(r.descripcion)
             : '',
-        color: String(r?.color ?? '#0d6efd'),
-        posicion: typeof r?.posicion === 'number' ? r.posicion : Number(r?.posicion) || 0,
+        color: String(r.color ?? '#0d6efd'),
+        posicion: typeof r.posicion === 'number' ? r.posicion : Number(r.posicion) || 0,
         estado,
       };
     });
@@ -921,15 +958,13 @@ const SeccionItemGeneral: React.FC<Props> = ({
 
   const chgNewLabel = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type } = e.target;
-    const v =
-      type === 'checkbox'
-        ? (e.target as HTMLInputElement).checked
-        : type === 'number'
-          ? value === ''
-            ? 0
-            : Number(value)
-          : value;
-    setNewLabel((p) => ({ ...p, [name]: v } as any));
+    if (name === 'estado' && type === 'checkbox') {
+      setNewLabel((p) => ({ ...p, estado: e.target.checked }));
+    } else if (name === 'posicion') {
+      setNewLabel((p) => ({ ...p, posicion: value === '' ? 0 : Number(value) }));
+    } else if (name === 'ref' || name === 'nombre' || name === 'descripcion' || name === 'color') {
+      setNewLabel((p) => ({ ...p, [name]: value }));
+    }
     if (name === 'ref' || name === 'posicion') {
       setLabelsErr(null);
       setLabelsFieldErrors((prev) => {
@@ -1057,7 +1092,7 @@ const SeccionItemGeneral: React.FC<Props> = ({
           <Col md={ocultarCampoEtiquetaListados ? 12 : 6}>
             <FormGroup>
               <Label for="id_naturaleza_item">
-                Naturaleza producto {mostrarAsteriscosObligatorios && <span className="text-danger">*</span>}
+                Naturaleza del producto {mostrarAsteriscosObligatorios && <span className="text-danger">*</span>}
               </Label>
               <Input
                 id="id_naturaleza_item"
@@ -1067,8 +1102,12 @@ const SeccionItemGeneral: React.FC<Props> = ({
                 onChange={chg}
                 disabled={tipoItem !== 'producto' || loadingNaturalezasItem}
               >
-                <option value="">Seleccionar</option>
-                {(naturalezasItem || []).map((opt, idx) => (
+                <option value="">
+                  {loadingNaturalezasItem ? 'Cargando…' : 'Seleccionar'}
+                </option>
+                {(naturalezasItem || [])
+                  .filter((opt) => esNaturalezaProducto(opt, f.id_naturaleza_item))
+                  .map((opt, idx) => (
                   <option
                     key={opt.id_naturaleza_item || `nat-${idx}`}
                     value={opt.id_naturaleza_item || ''}
@@ -1077,6 +1116,9 @@ const SeccionItemGeneral: React.FC<Props> = ({
                   </option>
                 ))}
               </Input>
+              {errorNaturalezasItem && (
+                <FormText color="danger">{errorNaturalezasItem}</FormText>
+              )}
             </FormGroup>
           </Col>
         </Row>

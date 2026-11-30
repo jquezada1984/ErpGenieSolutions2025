@@ -75,6 +75,12 @@ CUENTAS_DEFECTO_CATALOGO = [
     {'tipo_operacion': 'FONDOS_SIN_ASIGNAR', 'seccion': 'OTROS',
      'label': 'Cuenta para fondos recibidos o pagados sin asignar',
      'codigo_cuenta': '1010101'},
+    {'tipo_operacion': 'NOMINA_GASTO', 'seccion': 'OTROS',
+     'label': 'Cuenta de gasto por nómina / salarios',
+     'codigo_cuenta': '50201'},
+    {'tipo_operacion': 'IMPUESTO_ESPECIAL', 'seccion': 'OTROS',
+     'label': 'Cuenta de gasto por impuestos especiales (SOCIAL, IGST, CGST, SGST)',
+     'codigo_cuenta': '50105'},
     # Anticipos
     {'tipo_operacion': 'ANTICIPO_CLIENTE', 'seccion': 'ANTICIPOS',
      'label': 'Cuenta predeterminada para anticipos de clientes',

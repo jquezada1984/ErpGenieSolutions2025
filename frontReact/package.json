@@ -15,6 +15,7 @@
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:config": "playwright test --grep @config",
     "test:e2e:ui": "playwright test --ui",
+    "test:e2e:visual": "set E2E_HEADED=1&& node node_modules/@playwright/test/cli.js test e2e/visual-financiero.spec.ts --headed",
     "test:e2e:install": "playwright install chromium"
   },
   "dependencies": {

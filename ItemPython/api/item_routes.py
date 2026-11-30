@@ -31,6 +31,37 @@ def _truthy_query(val) -> bool:
     return s in ("1", "true", "yes", "si", "sí", "on")
 
 
+def _mensaje_integridad(exc: IntegrityError, body: dict | None = None) -> str:
+    """Traduce UniqueViolation / FK a mensaje claro para el usuario (sin SQL)."""
+    raw = str(getattr(exc, "orig", None) or exc).lower()
+    body = body or {}
+    ref = (
+        str(body.get("producto_ref") or body.get("codigo") or "").strip()
+        or None
+    )
+
+    if "uq_item_producto_empresa" in raw or (
+        "producto_ref" in raw and ("unique" in raw or "duplicate" in raw)
+    ):
+        if ref:
+            return (
+                f'Ya existe un producto con el código "{ref}" en esta empresa. '
+                "Use otro código / referencia."
+            )
+        return (
+            "Ya existe un producto con ese código / referencia en esta empresa. "
+            "Use otro código."
+        )
+
+    if "item_etiqueta" in raw and ("unique" in raw or "duplicate" in raw):
+        return "Ya existe una etiqueta o categoría con ese nombre en esta empresa."
+
+    if "foreign key" in raw or "fk_" in raw:
+        return "Hay un dato relacionado inválido o inexistente. Revise catálogos y almacén."
+
+    return "No se pudo guardar: hay un dato duplicado o en conflicto. Revise el formulario."
+
+
 @item_bp.route("/item", methods=["POST", "OPTIONS"])
 @item_bp.route("/item/", methods=["POST", "OPTIONS"])
 def crear_item():
@@ -49,11 +80,11 @@ def crear_item():
     except ValidationError as ve:
         return jsonify({"success": False, "errors": ve.messages}), 400
     except IntegrityError as e:
-        return jsonify({"success": False, "error": "Violación de integridad en base de datos", "detail": str(e)}), 409
-    except SQLAlchemyError as e:
-        return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        return jsonify({"success": False, "error": _mensaje_integridad(e, body)}), 409
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo guardar el producto. Intente de nuevo."}), 500
     except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al crear el producto"}), 500
 
 
 @item_bp.route("/item/<id_item>", methods=["PUT", "OPTIONS"])
@@ -76,11 +107,11 @@ def actualizar_item(id_item: str):
     except LookupError:
         return jsonify({"success": False, "error": "Ítem no encontrado o sin permiso para actualizarlo"}), 404
     except IntegrityError as e:
-        return jsonify({"success": False, "error": "Violación de integridad en base de datos", "detail": str(e)}), 409
-    except SQLAlchemyError as e:
-        return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        return jsonify({"success": False, "error": _mensaje_integridad(e, body)}), 409
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo guardar el producto. Intente de nuevo."}), 500
     except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al actualizar el producto"}), 500
 
 
 @item_bp.route("/item/servicio/<id_item>", methods=["PUT", "OPTIONS"])
@@ -103,11 +134,11 @@ def actualizar_servicio(id_item: str):
     except LookupError:
         return jsonify({"success": False, "error": "Servicio no encontrado o sin permiso para actualizarlo"}), 404
     except IntegrityError as e:
-        return jsonify({"success": False, "error": "Violación de integridad en base de datos", "detail": str(e)}), 409
-    except SQLAlchemyError as e:
-        return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        return jsonify({"success": False, "error": _mensaje_integridad(e, body)}), 409
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo guardar el servicio. Intente de nuevo."}), 500
     except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al actualizar el servicio"}), 500
 
 
 @item_bp.route("/item/etiqueta-categoria/<id_etiqueta_categoria>", methods=["PUT", "OPTIONS"])
@@ -135,11 +166,11 @@ def actualizar_etiqueta_categoria(id_etiqueta_categoria: str):
     except LookupError:
         return jsonify({"success": False, "error": "Etiqueta/categoría no encontrada o sin permiso para actualizarla"}), 404
     except IntegrityError as e:
-        return jsonify({"success": False, "error": "Violación de integridad en base de datos", "detail": str(e)}), 409
-    except SQLAlchemyError as e:
-        return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        return jsonify({"success": False, "error": _mensaje_integridad(e, body)}), 409
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo guardar la etiqueta/categoría. Intente de nuevo."}), 500
     except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al actualizar la etiqueta/categoría"}), 500
 
 
 @item_bp.route(
@@ -176,11 +207,11 @@ def cambiar_estado_etiqueta_categoria(id_etiqueta_categoria: str):
             {"success": False, "error": "Etiqueta/categoría no encontrada o sin permiso para actualizar el estado"}
         ), 404
     except IntegrityError as e:
-        return jsonify({"success": False, "error": "Violación de integridad en base de datos", "detail": str(e)}), 409
-    except SQLAlchemyError as e:
-        return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        return jsonify({"success": False, "error": _mensaje_integridad(e, body)}), 409
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo cambiar el estado. Intente de nuevo."}), 500
     except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al cambiar el estado"}), 500
 
 
 @item_bp.route("/item/etiqueta-categoria", methods=["GET", "POST", "OPTIONS"])
@@ -208,10 +239,10 @@ def etiqueta_categoria():
                 incluir_sin_tipo_item=incluir_sin_tipo_item,
             )
             return jsonify({"success": True, "data": data}), 200
-        except SQLAlchemyError as e:
-            return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        except SQLAlchemyError:
+            return jsonify({"success": False, "error": "No se pudo cargar el catálogo. Intente de nuevo."}), 500
         except Exception as e:
-            return jsonify({"success": False, "error": str(e)}), 500
+            return jsonify({"success": False, "error": str(e) or "Error inesperado"}), 500
 
     id_empresa_hdr, user_id = _ctx_empresa_user()
     body = request.get_json(silent=True) or {}
@@ -225,8 +256,8 @@ def etiqueta_categoria():
     except ValidationError as ve:
         return jsonify({"success": False, "errors": ve.messages}), 400
     except IntegrityError as e:
-        return jsonify({"success": False, "error": "Violación de integridad en base de datos", "detail": str(e)}), 409
-    except SQLAlchemyError as e:
-        return jsonify({"success": False, "error": "Error de base de datos", "detail": str(e)}), 500
+        return jsonify({"success": False, "error": _mensaje_integridad(e, body)}), 409
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo crear la etiqueta/categoría. Intente de nuevo."}), 500
     except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al crear la etiqueta/categoría"}), 500

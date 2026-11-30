@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from marshmallow import ValidationError
 from services import transferencia_contable_service as svc
+from services import documento_asiento_service as doc_asiento
 
 transferencia_bp = Blueprint('transferencia_bp', __name__)
 
@@ -217,6 +218,36 @@ def procesar_ajuste_inventario_route():
         return jsonify({'error': 'Falta id_inventario / id_cambio_masivo_stock / id_origen'}), 400
     try:
         data = svc.procesar_ajuste_inventario(id_empresa, str(id_origen), modulo)
+        return jsonify({'success': True, **data}), 200
+    except ValidationError as ve:
+        return jsonify(ve.messages), 400
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@transferencia_bp.route('/transferencia-contable/procesar-documento', methods=['POST', 'OPTIONS'])
+def procesar_documento_route():
+    """Endpoint interno ContabilidadWorker: asiento OD para notas, donaciones, etc."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    id_empresa = _empresa_id()
+    body = request.get_json(silent=True) or {}
+    tipo = body.get('tipo_documento') or body.get('tipo')
+    id_documento = (
+        body.get('id_documento')
+        or body.get('id_nota')
+        or body.get('id_donacion')
+        or body.get('id_prestamo')
+        or body.get('id_nomina')
+        or body.get('id_pago_vario')
+        or body.get('id_impuesto')
+    )
+    if not id_empresa:
+        return jsonify({'error': 'Falta X-Company-Id'}), 400
+    if not tipo or not id_documento:
+        return jsonify({'error': 'Faltan tipo_documento e id_documento'}), 400
+    try:
+        data = doc_asiento.procesar_documento(id_empresa, str(tipo), str(id_documento))
         return jsonify({'success': True, **data}), 200
     except ValidationError as ve:
         return jsonify(ve.messages), 400

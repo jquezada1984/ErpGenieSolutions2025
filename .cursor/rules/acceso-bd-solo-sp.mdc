@@ -40,4 +40,4 @@ cmd.CommandText = "SELECT * FROM factura WHERE id_factura = @id";
 - **NestJS / TypeORM / GraphQL**: lectura actual con entidades; no mezclar SQL crudo nuevo en Python/C# “porque Nest aún usa ORM”.
 - Front y gateway: no hablan con la BD.
 
-Código Python/C# legado con queries: al **tocar** ese archivo o flujo, migrar a SP; no añadir queries nuevas.
+Código Python/C# legado con queries/ORM: **no migrar a SP hasta que el usuario lo indique**. Sí está prohibido **añadir** queries SQL o escrituras ORM nuevas. Detalle de escritura/mensajes: `python-sp-escritura.mdc`.

@@ -14,7 +14,7 @@ const Q = gql`
         estado
         total_factura
         monto_pendiente
-        fecha_emision
+        fecha_factura
       }
     }
     facturasProveedor(id_empresa: $id_empresa, page: 1, limit: 50) {
@@ -25,11 +25,12 @@ const Q = gql`
         estado
         total_factura
         monto_pendiente
-        fecha_emision
+        fecha_factura
       }
     }
   }
 `;
+
 
 const DashboardFinanciero: React.FC = () => {
   const { idEmpresa, ready } = useConfigEmpresaScope();
@@ -47,10 +48,10 @@ const DashboardFinanciero: React.FC = () => {
     const vencCli = cli.filter((f: any) => Number(f.monto_pendiente || 0) > 0).length;
     const vencProv = prov.filter((f: any) => Number(f.monto_pendiente || 0) > 0).length;
     return [
-      { label: 'Facturas cliente', value: fc?.total ?? cli.length, to: '/financiero/facturas-clientes' },
-      { label: 'Pend. cobro', value: vencCli, to: '/financiero/facturas-clientes', tone: vencCli ? 'warning' : 'default' },
-      { label: 'Facturas proveedor', value: fp?.total ?? prov.length, to: '/financiero/facturas-proveedor' },
-      { label: 'Pend. pago', value: vencProv, to: '/financiero/facturas-proveedor', tone: vencProv ? 'warning' : 'default' },
+      { label: 'Facturas cliente', value: fc?.total ?? cli.length, to: '/financiero/facturas-clientes/listado' },
+      { label: 'Pend. cobro', value: vencCli, to: '/financiero/facturas-clientes/listado', tone: vencCli ? 'warning' : 'default' },
+      { label: 'Facturas proveedor', value: fp?.total ?? prov.length, to: '/financiero/facturas-proveedor/listado' },
+      { label: 'Pend. pago', value: vencProv, to: '/financiero/facturas-proveedor/listado', tone: vencProv ? 'warning' : 'default' },
     ];
   }, [fc, fp]);
 
@@ -58,7 +59,7 @@ const DashboardFinanciero: React.FC = () => {
     const cli = (fc?.items || []).map((f: any) => ({ ...f, tipo: 'cliente' }));
     const prov = (fp?.items || []).map((f: any) => ({ ...f, tipo: 'proveedor' }));
     return [...cli, ...prov]
-      .sort((a, b) => String(b.fecha_emision || '').localeCompare(String(a.fecha_emision || '')))
+      .sort((a, b) => String(b.fecha_factura || '').localeCompare(String(a.fecha_factura || '')))
       .slice(0, 10);
   }, [fc, fp]);
 
@@ -72,10 +73,10 @@ const DashboardFinanciero: React.FC = () => {
       <DashboardKpis items={kpis} loading={loading} />
       <DashboardAtajos
         links={[
-          { label: 'Nueva factura cliente', to: '/financiero/facturas-clientes/nuevo', icon: 'bi bi-receipt' },
-          { label: 'Cobros', to: '/financiero/cobros', icon: 'bi bi-cash-coin' },
-          { label: 'Pagos', to: '/financiero/pagos', icon: 'bi bi-credit-card' },
-          { label: 'Facturas proveedor', to: '/financiero/facturas-proveedor', icon: 'bi bi-file-earmark' },
+          { label: 'Nueva factura cliente', to: '/financiero/facturas-clientes/nueva', icon: 'bi bi-receipt' },
+          { label: 'Cobros', to: '/financiero/facturas-clientes/pagos', icon: 'bi bi-cash-coin' },
+          { label: 'Pagos', to: '/financiero/facturas-proveedor/pagos', icon: 'bi bi-credit-card' },
+          { label: 'Facturas proveedor', to: '/financiero/facturas-proveedor/listado', icon: 'bi bi-file-earmark' },
         ]}
       />
       <Card className="shadow-sm">

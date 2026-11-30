@@ -32,7 +32,10 @@ Gateway: rutas `/api/*` contables + queries GraphQL enrutadas a ContabilidadNest
 - Transferencia: vincular líneas de factura → registrar en diarios VT/AC; banco BQ desde movimientos bancarios.
 - Asiento manual: `POST /api/asientos-contables` (diario OD u otro); aprobar borrador; reversar genera asiento inverso.
 - Tras validar factura (Financiero): evento Rabbit → ContabilidadWorker → `POST /transferencia-contable/procesar-factura`.
+- Tras validar/crear documentos financieros extendidos (nota, donación, préstamo, nómina, pago vario, impuesto): evento → `POST /transferencia-contable/procesar-documento` → `sp_contab_asiento_documento`.
 - Anulación / cierre de periodo vía REST de periodos.
 - Exportar contabilidad marca `fecha_exportacion` en movimientos.
+
+SQL relacionado: `docs/sql/2026-11-08_asientos_conciliacion_remesas.sql`.
 
 Ver: [MODULO_FINANCIERO.md](./MODULO_FINANCIERO.md), [ARQUITECTURA_RABBIT_WORKERS.md](./ARQUITECTURA_RABBIT_WORKERS.md).

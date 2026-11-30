@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 // URL base del Gateway API
 const API_URL = `${import.meta.env.VITE_GATEWAY_URL}/api/empresas`;
@@ -10,6 +11,7 @@ const apiClient = axios.create({
     'Content-Type': 'application/json',
   },
 });
+attachUnauthorizedInterceptor(apiClient);
 
 // Interceptor para manejar errores
 apiClient.interceptors.response.use(

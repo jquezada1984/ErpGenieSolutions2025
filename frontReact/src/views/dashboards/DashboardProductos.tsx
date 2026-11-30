@@ -10,10 +10,19 @@ const Q_ITEMS = gql`
       id_item
       producto_ref
       etiqueta
-      codigo_tipo_item
+      tipoItem {
+        codigo
+      }
+      estadoVenta {
+        nombre
+      }
+      estadoCompra {
+        nombre
+      }
     }
   }
 `;
+
 
 const Q_STOCK = gql`
   query DashboardProductosStock($id_empresa: ID!) {
@@ -45,12 +54,20 @@ const DashboardProductos: React.FC = () => {
   const bajo = stockQ.data?.stockReposicion || [];
 
   const kpis = useMemo(() => {
-    const prod = items.filter((i: any) => String(i.codigo_tipo_item || '').toUpperCase() === 'PRODUCT').length;
-    const serv = items.filter((i: any) => String(i.codigo_tipo_item || '').toUpperCase() === 'SERVICE').length;
+    const tipo = (i: any) => String(i.tipoItem?.codigo || '').toUpperCase();
+    const prod = items.filter((i: any) => tipo(i) === 'PRODUCT').length;
+    const serv = items.filter((i: any) => tipo(i) === 'SERVICE').length;
+    const enVenta = items.filter((i: any) =>
+      /venta|en\s*venta|activo/i.test(String(i.estadoVenta?.nombre || '')),
+    ).length;
+    const enCompra = items.filter((i: any) =>
+      /compra|en\s*compra|activo/i.test(String(i.estadoCompra?.nombre || '')),
+    ).length;
     return [
-      { label: 'Ítems', value: items.length, to: '/items/productos' },
       { label: 'Productos', value: prod, to: '/items/productos' },
       { label: 'Servicios', value: serv, to: '/items/servicios' },
+      { label: 'En venta', value: enVenta, to: '/items/servicios' },
+      { label: 'En compra', value: enCompra, to: '/items/servicios' },
       {
         label: 'Stock bajo',
         value: bajo.length,
@@ -61,7 +78,7 @@ const DashboardProductos: React.FC = () => {
   }, [items, bajo]);
 
   return (
-    <DashboardModulo titulo="Área Productos" subtitulo="Catálogo, stock y accesos rápidos.">
+    <DashboardModulo titulo="Área Productos | Servicios" subtitulo="Catálogo, stock y accesos rápidos.">
       {error && (
         <Alert color="danger" fade={false}>
           {error.message}
@@ -72,6 +89,8 @@ const DashboardProductos: React.FC = () => {
         links={[
           { label: 'Nuevo producto', to: '/items/productos/nuevo', icon: 'bi bi-plus-circle' },
           { label: 'Nuevo servicio', to: '/items/servicios/nuevo', icon: 'bi bi-plus-circle' },
+          { label: 'Atributos', to: '/items/servicios/atributos', icon: 'bi bi-tags' },
+          { label: 'Regularización', to: '/items/stock/regularizacion', icon: 'bi bi-clipboard-check' },
           { label: 'Saldos', to: '/items/productos/stocks', icon: 'bi bi-layers' },
           { label: 'Kardex', to: '/items/stock/movimientos', icon: 'bi bi-arrow-left-right' },
         ]}
@@ -117,6 +136,7 @@ const DashboardProductos: React.FC = () => {
                 <th>Ref</th>
                 <th>Etiqueta</th>
                 <th>Tipo</th>
+                <th>Venta</th>
               </tr>
             </thead>
             <tbody>
@@ -126,7 +146,8 @@ const DashboardProductos: React.FC = () => {
                   <td>
                     <a href={`/items/productos/editar/${i.id_item}`}>{i.etiqueta}</a>
                   </td>
-                  <td>{i.codigo_tipo_item || '—'}</td>
+                  <td>{i.tipoItem?.codigo || '—'}</td>
+                  <td>{i.estadoVenta?.nombre || '—'}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,0 +1,50 @@
+---
+description: Tipado, rendimiento y carga perezosa — React Vite (frontReact). Next solo si aplica
+globs: "**/*.tsx,**/*.ts"
+alwaysApply: true
+---
+
+# React / TypeScript (frontReact = Vite)
+
+Alineado a `erp-arquitectura-modulos.mdc` (KORVENA). El front principal es **Vite + React** (`frontReact/`), no Next.js.
+
+## Rol
+
+- Arquitecto senior en TypeScript y React sobre **Vite**.
+- **Next.js App Router** solo si el archivo pertenece a un app Next del monorepo; no asumir Server Components / `page.tsx` en `frontReact`.
+- En Vite las pantallas son cliente: Apollo/`useQuery`, prefetch del padre y `Promise.all()` para catálogos independientes. Evita cascadas de red.
+- Carga inicial en cliente: hooks Apollo, loaders de ruta o `useEffect` que dispare **una** carga (o `Promise.all`). Evita spinners eternos y re-fetches redundantes.
+- Imágenes: `<img>` o patrón del proyecto (no exigir `next/image` en Vite).
+
+## TypeScript y calidad
+
+- Tipado estricto: prohíbe `any` y `@ts-ignore` en código nuevo o al tocar un archivo. Usa `unknown` + type guards. Migración incremental del legado.
+- **`export default` permitido** (y esperado) para entradas de ruta con `lazy(() => import(...))`. Named exports en utils/hooks.
+- Evita archivos barril (`index.ts`) que re-exporten muchos módulos.
+
+## UI, rendimiento y errores
+
+- **Carga perezosa obligatoria** para pantallas/rutas: `lazy` + `<Suspense>` (`Loadable` del proyecto).
+- No uses `useMemo` / `useCallback` de forma prematura.
+- Al finalizar cambios, verifica tipos e imports sin usar.
+
+```tsx
+// ✅ GOOD — Vite / frontReact
+const NuevoProducto = lazy(() => import('./productos/NuevoProducto'));
+
+<Suspense fallback={<Loader />}>
+  <NuevoProducto />
+</Suspense>
+
+// ✅ GOOD — catálogos en paralelo
+useEffect(() => {
+  let cancelled = false;
+  Promise.all([listarA(), listarB()]).then(([a, b]) => {
+    if (!cancelled) { setA(a); setB(b); }
+  });
+  return () => { cancelled = true; };
+}, []);
+
+// ❌ BAD
+import NuevoProducto from './productos/NuevoProducto';
+```

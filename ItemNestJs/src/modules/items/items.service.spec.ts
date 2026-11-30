@@ -46,6 +46,34 @@ describe('ItemsService', () => {
     });
   });
 
+  it('listado filtra codigo_tipo_item PRODUCT', async () => {
+    qb.getMany.mockResolvedValue([]);
+    await service.listado({ codigo_tipo_item: 'PRODUCT' });
+    expect(qb.andWhere).toHaveBeenCalledWith('tipoItem.codigo = :codigoTipoItem', {
+      codigoTipoItem: 'PRODUCT',
+    });
+  });
+
+  it('listado filtra producto_ref y etiqueta', async () => {
+    qb.getMany.mockResolvedValue([]);
+    await service.listado({
+      id_empresa: 'emp-1',
+      producto_ref: 'ABC',
+      etiqueta: 'Tornillo',
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith('item.id_empresa = :idEmp', {
+      idEmp: 'emp-1',
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'LOWER(item.producto_ref) LIKE LOWER(:pr)',
+      { pr: '%ABC%' },
+    );
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'LOWER(item.etiqueta) LIKE LOWER(:et)',
+      { et: '%Tornillo%' },
+    );
+  });
+
   it('listado sin id_empresa no filtra empresa', async () => {
     qb.getMany.mockResolvedValue([]);
     await service.listado({});

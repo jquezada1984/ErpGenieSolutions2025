@@ -51,6 +51,9 @@ export class AutorizacionService {
         ruta: permiso.menuItem.ruta,
         icono: permiso.menuItem.icono,
         permitido: permiso.permitido,
+        parent_id: permiso.menuItem.parent_id ?? undefined,
+        orden: permiso.menuItem.orden ?? 0,
+        es_clickable: !!permiso.menuItem.ruta,
         seccion: {
           id_seccion: permiso.menuItem.seccion.id_seccion,
           nombre: permiso.menuItem.seccion.nombre,
@@ -92,21 +95,21 @@ export class AutorizacionService {
         const itemsConPermisos = seccion.items
           .filter(item => permisosMap.has(item.id_item) && permisosMap.get(item.id_item))
           .sort((a, b) => a.orden - b.orden) // Ordenar por la columna orden
-          .map(item => {
-            const permiso = permisos.find(p => p.id_item === item.id_item);
-            return {
+          .map(item => ({
               id_item: item.id_item,
               etiqueta: item.etiqueta,
               ruta: item.ruta,
               icono: item.icono,
               permitido: true,
+              parent_id: item.parent_id ?? undefined,
+              orden: item.orden ?? 0,
+              es_clickable: !!item.ruta,
               seccion: {
                 id_seccion: seccion.id_seccion,
                 nombre: seccion.nombre,
                 orden: seccion.orden,
               }
-            };
-          });
+            }));
 
         const tienePermisos = itemsConPermisos.length > 0;
 
@@ -212,6 +215,9 @@ export class AutorizacionService {
             ruta: item.ruta,
             icono: item.icono,
             permitido: permisosMap.get(item.id_item) ?? false,
+            parent_id: item.parent_id ?? undefined,
+            orden: item.orden ?? 0,
+            es_clickable: !!item.ruta,
             seccion: {
               id_seccion: seccion.id_seccion,
               nombre: seccion.nombre,

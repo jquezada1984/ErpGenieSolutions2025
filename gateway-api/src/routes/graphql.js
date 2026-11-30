@@ -28,6 +28,17 @@ function isGastoGraphqlQuery(query) {
   );
 }
 
+function isComercialGraphqlQuery(query) {
+  if (!query) return false;
+  return (
+    query.includes('pedidosProveedor') ||
+    query.includes('pedidoProveedor') ||
+    query.includes('recepciones(') ||
+    query.includes('recepcion(')
+  );
+}
+
+
 /**
  * Validación LOCAL solo para operaciones Gastos:
  * GraphQL id_empresa debe alinearse con empresa efectiva del contexto.
@@ -126,7 +137,17 @@ const getTargetService = (query, config) => {
     query.includes('pagoProveedor') ||
     query.includes('condicionesPagoFin') ||
     query.includes('formasPagoFin') ||
-    query.includes('monedasFin')
+    query.includes('monedasFin') ||
+    query.includes('donacionesEmpresa') ||
+    query.includes('pedidosFacturables') ||
+    query.includes('prestamosEmpresa') ||
+    query.includes('empleadosNomina') ||
+    query.includes('nominasSalario') ||
+    query.includes('pagosVariosEmpresa') ||
+    query.includes('impuestosEspeciales') ||
+    query.includes('estadisticasFacturas') ||
+    query.includes('margenesMensuales') ||
+    query.includes('reporteDocumentosFin')
   )) {
     console.log('🔄 Redirigiendo consulta de financiero a FinancieroNestJs');
     return config.financieroNestJsService;
@@ -137,6 +158,13 @@ const getTargetService = (query, config) => {
     console.log('🔄 Redirigiendo consulta de gastos a GastoNestJs');
     return config.gastoNestJsService;
   }
+
+  // Comercial (pedidos proveedor / recepciones)
+  if (isComercialGraphqlQuery(query)) {
+    console.log('🔄 Redirigiendo consulta comercial a ComercialNestJs');
+    return config.comercialNestJsService;
+  }
+
 
   // Catálogos generales en InicioNestJs (países, provincias, monedas)
   // No usar includes('monedas') a secas: captura monedasFin (ya enrutado arriba).
@@ -216,8 +244,13 @@ const getTargetService = (query, config) => {
     query.includes('cuentaBancaria(') ||
     query.includes('movimientosBancarios') ||
     query.includes('movimientoBancario(') ||
+    query.includes('movimientosParaConciliacion') ||
+    query.includes('conciliacionesBancarias') ||
+    query.includes('conciliacionBancaria') ||
     query.includes('transferenciasBancarias') ||
-    query.includes('transferenciaBancaria(')
+    query.includes('transferenciaBancaria(') ||
+    query.includes('remesas') ||
+    query.includes('remesa(')
   )) {
     console.log('🔄 Redirigiendo consulta banco-caja a BancoCajaNestJs');
     return config.bancoCajaNestJsService;
@@ -353,6 +386,8 @@ async function routes(fastify, options) {
         financieroNestJsService: process.env.FINANCIERO_NEST_GQL_URL || 'http://financiero-nestjs-service:3007',
         gastoNestJsService:
           process.env.GASTO_NEST_GQL_URL || 'http://gasto-nestjs-service:3017',
+        comercialNestJsService:
+          process.env.COMERCIAL_NEST_GQL_URL || 'http://comercial-nestjs-service:3019',
       };
 
       const result = await executeGraphQLQuery(query, variables, operationName, { request }, config);

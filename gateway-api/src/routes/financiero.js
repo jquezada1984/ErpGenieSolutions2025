@@ -110,4 +110,60 @@ module.exports = async function (fastify, opts) {
       reply,
     );
   });
+
+  fastify.post('/donaciones', async (request, reply) => {
+    return handle((req) => financieroPython.crearDonacion(req.body || {}, req), request, reply, 201);
+  });
+  fastify.post('/donaciones/:id/validar', async (request, reply) => {
+    return handle((req) => financieroPython.validarDonacion(req.params.id, req), request, reply);
+  });
+  fastify.post('/pedidos-facturables', async (request, reply) => {
+    return handle(
+      (req) => financieroPython.crearPedidoFacturable(req.body || {}, req),
+      request,
+      reply,
+      201,
+    );
+  });
+  fastify.post('/pedidos-facturables/:id/facturar', async (request, reply) => {
+    return handle(
+      (req) => financieroPython.facturarPedido(req.params.id, req.body || {}, req),
+      request,
+      reply,
+    );
+  });
+  fastify.post('/prestamos', async (request, reply) => {
+    return handle((req) => financieroPython.crearPrestamo(req.body || {}, req), request, reply, 201);
+  });
+  fastify.post('/prestamos/:id/cancelar', async (request, reply) => {
+    return handle((req) => financieroPython.cancelarPrestamo(req.params.id, req), request, reply);
+  });
+  fastify.post('/nominas-salario', async (request, reply) => {
+    return handle((req) => financieroPython.crearNomina(req.body || {}, req), request, reply, 201);
+  });
+  fastify.post('/nominas-salario/:id/validar', async (request, reply) => {
+    return handle((req) => financieroPython.validarNomina(req.params.id, req), request, reply);
+  });
+  fastify.post('/pagos-varios', async (request, reply) => {
+    return handle((req) => financieroPython.crearPagoVario(req.body || {}, req), request, reply, 201);
+  });
+  fastify.post('/pagos-varios/:id/validar', async (request, reply) => {
+    return handle((req) => financieroPython.validarPagoVario(req.params.id, req), request, reply);
+  });
+  fastify.post('/impuestos-especiales', async (request, reply) => {
+    return handle(
+      (req) => financieroPython.crearImpuestoEspecial(req.body || {}, req),
+      request,
+      reply,
+      201,
+    );
+  });
+  fastify.post('/notas-documento', async (request, reply) => {
+    return handle(
+      (req) => financieroPython.crearNotaDocumento(req.body || {}, req),
+      request,
+      reply,
+      201,
+    );
+  });
 };

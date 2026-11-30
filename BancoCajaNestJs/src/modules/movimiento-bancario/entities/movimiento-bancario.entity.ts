@@ -63,6 +63,10 @@ export class MovimientoBancario {
 
   @Field(() => ID, { nullable: true })
   @Column({ type: 'uuid', nullable: true })
+  id_conciliacion_bancaria?: string;
+
+  @Field(() => ID, { nullable: true })
+  @Column({ type: 'uuid', nullable: true })
   id_transferencia_bancaria?: string;
 
   @Field(() => ID, { nullable: true })
