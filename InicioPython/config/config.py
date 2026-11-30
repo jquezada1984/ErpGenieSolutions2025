@@ -14,19 +14,27 @@ def _first_non_empty_env(*names: str) -> str:
     )
 
 
-def _forzar_psycopg2(url: str) -> str:
-    """SQLAlchemy 2.1 usa psycopg 3 con postgresql://. Las imagenes traen psycopg2."""
-    value = (url or '').strip()
-    if '://' not in value:
+def _with_psycopg2(uri: str) -> str:
+    """SQLAlchemy 2.1 toma psycopg v3 si la URL es postgresql://.
+    Estas imágenes instalan psycopg2-binary.
+    """
+    value = (uri or '').strip()
+    if not value or value.lower().startswith('sqlite'):
         return value
-    scheme, rest = value.split('://', 1)
-    if scheme.lower() in ('postgres', 'postgresql', 'postgresql+psycopg'):
-        return 'postgresql+psycopg2://' + rest
-    return value
+    scheme, sep, rest = value.partition('://')
+    if not sep:
+        return value
+    driver = scheme.split('+', 1)
+    base = driver[0].lower()
+    if base not in ('postgresql', 'postgres'):
+        return value
+    if len(driver) > 1 and driver[1].lower() == 'psycopg2':
+        return value
+    return 'postgresql+psycopg2://' + rest
 
 
 class Config:
-    SQLALCHEMY_DATABASE_URI = _forzar_psycopg2(os.getenv(
+    SQLALCHEMY_DATABASE_URI = _with_psycopg2(os.getenv(
     'DATABASE_URL',
     'postgresql://postgres:XeCWl8Dam9CNUS1m@aws-0-sa-east-1.pooler.supabase.com:5432/postgres'
     ))
