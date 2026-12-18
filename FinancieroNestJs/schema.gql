@@ -91,6 +91,7 @@ type FacturaLinea {
   orden: Int!
   precio_unitario: String!
   subtotal: String!
+  tasa_iva: String
 }
 
 type FacturasClientePaginadas {

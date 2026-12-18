@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from marshmallow import ValidationError
 from services import asiento_contable_service as svc
 
@@ -10,7 +10,7 @@ def _empresa_id():
 
 
 def _user_id():
-    return request.headers.get('X-User-Id') or request.headers.get('x-user-id')
+    return g.usuario_contable
 
 
 @asiento_contable_bp.route('/asientos-contables', methods=['POST', 'OPTIONS'])

@@ -44,6 +44,7 @@ def calc_linea(lin: dict, orden: int) -> dict:
         'descuento_valor': descuento,
         'subtotal': subtotal,
         'iva': iva,
+        'tasa_iva': tasa,
         'id_cuenta_contable': str(lin['id_cuenta_contable']) if lin.get('id_cuenta_contable') else None,
         'orden': int(lin.get('orden') or orden),
     }

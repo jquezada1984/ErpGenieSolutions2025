@@ -18,6 +18,7 @@ class FacturaLinea(db.Model):
     precio_unitario = db.Column(db.Numeric(15, 2), nullable=False)
     descuento_porcentaje = db.Column(db.Numeric(5, 2), nullable=True, default=0)
     descuento_valor = db.Column(db.Numeric(15, 2), nullable=True, default=0)
+    tasa_iva = db.Column(db.Numeric(5, 2), nullable=True)
     subtotal = db.Column(db.Numeric(15, 2), nullable=False)
     id_cuenta_contable = db.Column(db.String(36), nullable=True)
     orden = db.Column(db.Integer, nullable=False, default=1)

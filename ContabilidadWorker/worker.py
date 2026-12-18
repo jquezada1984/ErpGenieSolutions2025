@@ -36,7 +36,11 @@ PREFETCH = int(os.getenv('RABBITMQ_PREFETCH', '2'))
 
 def _post(path: str, id_empresa: str, body: dict) -> dict:
     url = f'{CONTABILIDAD_PY_BASE_URL}{path}'
+    token = os.getenv('CONTABILIDAD_WORKER_TOKEN', '')
+    if not token:
+        raise RuntimeError('Configure CONTABILIDAD_WORKER_TOKEN antes de iniciar el worker')
     headers = {
+        'X-Accounting-Worker-Token': token,
         'Content-Type': 'application/json',
         'X-Company-Id': str(id_empresa),
     }
@@ -199,5 +203,7 @@ def main() -> int:  # pragma: no cover — reconexión AMQP
         backoff = min(backoff * 2, 30)
 
 
-if __name__ == '__main__':  # pragma: no cover
+if __name__ == '__main__':
+    if not os.getenv('CONTABILIDAD_WORKER_TOKEN'):
+        sys.exit('Configure CONTABILIDAD_WORKER_TOKEN antes de iniciar el worker')  # pragma: no cover
     sys.exit(main())

@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from marshmallow import ValidationError
 from services.cuenta_contable_service import (
     crear_cuenta_contable,
@@ -15,7 +15,7 @@ def crear():
     if request.method == 'OPTIONS':
         return '', 204
     try:
-        out = crear_cuenta_contable(request.get_json(silent=True) or {})
+        out = crear_cuenta_contable(g.empresa_contable, request.get_json(silent=True) or {})
         return jsonify(out), 201
     except ValidationError as ve:
         return jsonify(ve.messages), 400
@@ -28,7 +28,7 @@ def actualizar(id_cuenta):
     if request.method == 'OPTIONS':
         return '', 204
     try:
-        out = actualizar_cuenta_contable(id_cuenta, request.get_json(silent=True) or {})
+        out = actualizar_cuenta_contable(g.empresa_contable, id_cuenta, request.get_json(silent=True) or {})
         return jsonify(out), 200
     except ValidationError as ve:
         return jsonify(ve.messages), 400
@@ -43,7 +43,7 @@ def patch_activo(id_cuenta):
     body = request.get_json(silent=True) or {}
     activo = body.get('activo', body.get('estado', True))
     try:
-        out = patch_activo_cuenta(id_cuenta, bool(activo))
+        out = patch_activo_cuenta(g.empresa_contable, id_cuenta, bool(activo))
         return jsonify(out), 200
     except ValidationError as ve:
         return jsonify(ve.messages), 400
@@ -56,7 +56,7 @@ def eliminar(id_cuenta):
     if request.method == 'OPTIONS':
         return '', 204
     try:
-        eliminar_cuenta_contable(id_cuenta)
+        eliminar_cuenta_contable(g.empresa_contable, id_cuenta)
         return jsonify({'ok': True}), 200
     except ValidationError as ve:
         return jsonify(ve.messages), 400

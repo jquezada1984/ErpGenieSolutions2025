@@ -50,6 +50,7 @@ const GET_FACTURA = gql`
         precio_unitario
         descuento_porcentaje
         descuento_valor
+        tasa_iva
         subtotal
         orden
       }

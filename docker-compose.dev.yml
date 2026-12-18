@@ -125,6 +125,7 @@ services:
     env_file:
       - ./InicioNestJs/.env
     environment:
+      - CONTABILIDAD_WORKER_TOKEN=${CONTABILIDAD_WORKER_TOKEN:?Define_CONTABILIDAD_WORKER_TOKEN_in_environment}
       - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
       - CORS_ORIGINS=http://localhost:3002
       - FLASK_ENV=development
@@ -451,6 +452,7 @@ services:
       dockerfile: Dockerfile
     container_name: erp-contabilidad-worker-dev
     environment:
+      - CONTABILIDAD_WORKER_TOKEN=${CONTABILIDAD_WORKER_TOKEN:?Define_CONTABILIDAD_WORKER_TOKEN_in_environment}
       - RABBITMQ_URL=amqp://erp:erp@rabbitmq:5672/
       - RABBITMQ_EXCHANGE=erp.events
       - RABBITMQ_QUEUE=erp.accounting

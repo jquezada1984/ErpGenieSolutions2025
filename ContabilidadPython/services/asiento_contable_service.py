@@ -60,25 +60,21 @@ def _cuenta_activa(id_empresa: str, id_cuenta: str) -> bool:
 
 
 def _siguiente_numero(id_empresa: str, prefijo: str, fecha: date) -> str:
-    count = db.session.execute(
-        text(
-            """SELECT COUNT(*) FROM asiento_contable
-               WHERE id_empresa = :e AND EXTRACT(YEAR FROM fecha_asiento) = :y"""
-        ),
-        {'e': id_empresa, 'y': fecha.year},
-    ).scalar() or 0
-    return f'{prefijo}-{fecha.year}-{str(int(count) + 1).zfill(6)}'
+    return db.session.execute(
+        text("SELECT public.fn_contab_numero_asiento(CAST(:e AS uuid), :p, CAST(:f AS date))"),
+        {'e': id_empresa, 'p': prefijo, 'f': fecha},
+    ).scalar_one()
 
 
-def _asiento_out(id_asiento: str) -> Dict[str, Any]:
+def _asiento_out(id_empresa: str, id_asiento: str) -> Dict[str, Any]:
     cab = db.session.execute(
         text(
             """SELECT a.*, d.codigo AS codigo_diario, d.nombre AS nombre_diario
                FROM asiento_contable a
                LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
-               WHERE a.id_asiento_contable = :id"""
+               WHERE a.id_asiento_contable = :id AND a.id_empresa = :e"""
         ),
-        {'id': id_asiento},
+        {'id': id_asiento, 'e': id_empresa},
     ).mappings().first()
     if not cab:
         raise ValidationError({'id': ['Asiento no encontrado']})
@@ -87,10 +83,11 @@ def _asiento_out(id_asiento: str) -> Dict[str, Any]:
             """SELECT m.*, c.codigo AS codigo_cuenta, c.nombre AS nombre_cuenta
                FROM movimiento_contable m
                INNER JOIN cuenta_contable c ON c.id_cuenta_contable = m.id_cuenta_contable
-               WHERE m.id_asiento_contable = :id
+               INNER JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
+               WHERE m.id_asiento_contable = :id AND a.id_empresa = :e
                ORDER BY m.orden"""
         ),
-        {'id': id_asiento},
+        {'id': id_asiento, 'e': id_empresa},
     ).mappings().all()
     out = dict(cab)
     for k in ('id_asiento_contable', 'id_empresa', 'id_diario_contable', 'reversed_entry_id',
@@ -216,8 +213,8 @@ def crear_asiento_manual(
             'fec': fecha,
             'con': concepto,
             'ref': referencia,
-            'td': float(total_debe),
-            'th': float(total_haber),
+            'td': total_debe,
+            'th': total_haber,
             'est': estado,
             'uc': id_usuario,
             'ua': id_usuario if estado == 'APROBADO' else None,
@@ -240,14 +237,14 @@ def crear_asiento_manual(
                 'ida': id_asiento,
                 'idc': m['id_cuenta_contable'],
                 'con': m['concepto'],
-                'd': float(m['debe']),
-                'h': float(m['haber']),
+                'd': m['debe'],
+                'h': m['haber'],
                 'o': m['orden'],
             },
         )
 
     db.session.commit()
-    return _asiento_out(id_asiento)
+    return _asiento_out(id_empresa, id_asiento)
 
 
 def aprobar_asiento(
@@ -259,7 +256,7 @@ def aprobar_asiento(
         text(
             """SELECT id_asiento_contable, estado, fecha_asiento
                FROM asiento_contable
-               WHERE id_asiento_contable = :id AND id_empresa = :e"""
+               WHERE id_asiento_contable = :id AND id_empresa = :e FOR UPDATE"""
         ),
         {'id': id_asiento, 'e': id_empresa},
     ).mappings().first()
@@ -282,12 +279,12 @@ def aprobar_asiento(
                    id_usuario_aprobacion = :u,
                    fecha_aprobacion = :fa,
                    updated_at = :ua
-               WHERE id_asiento_contable = :id"""
+               WHERE id_asiento_contable = :id AND id_empresa = :e"""
         ),
-        {'u': id_usuario, 'fa': ahora, 'ua': ahora, 'id': id_asiento},
+        {'u': id_usuario, 'fa': ahora, 'ua': ahora, 'id': id_asiento, 'e': id_empresa},
     )
     db.session.commit()
-    return _asiento_out(id_asiento)
+    return _asiento_out(id_empresa, id_asiento)
 
 
 def reversar_asiento(
@@ -300,7 +297,7 @@ def reversar_asiento(
             """SELECT a.*, d.codigo AS codigo_diario
                FROM asiento_contable a
                INNER JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
-               WHERE a.id_asiento_contable = :id AND a.id_empresa = :e"""
+               WHERE a.id_asiento_contable = :id AND a.id_empresa = :e FOR UPDATE OF a"""
         ),
         {'id': id_asiento, 'e': id_empresa},
     ).mappings().first()
@@ -333,7 +330,7 @@ def reversar_asiento(
     numero = _siguiente_numero(id_empresa, str(orig['codigo_diario']), fecha)
     ahora = datetime.utcnow()
     concepto = f"REVERSO {orig['numero_asiento']}: {orig['concepto']}"
-    total = float(orig['total_debe'] or 0)
+    total = _money(orig['total_debe'])
 
     db.session.execute(
         text(
@@ -375,8 +372,8 @@ def reversar_asiento(
                 'ida': id_reverso,
                 'idc': str(m['id_cuenta_contable']),
                 'con': m.get('concepto') or concepto,
-                'd': float(m['haber'] or 0),
-                'h': float(m['debe'] or 0),
+                'd': _money(m['haber']),
+                'h': _money(m['debe']),
                 'o': int(m['orden'] or 0),
             },
         )
@@ -387,12 +384,12 @@ def reversar_asiento(
                SET estado = 'REVERSED',
                    reversed_entry_id = :rev,
                    updated_at = :ua
-               WHERE id_asiento_contable = :id"""
+               WHERE id_asiento_contable = :id AND id_empresa = :e"""
         ),
-        {'rev': id_reverso, 'ua': ahora, 'id': id_asiento},
+        {'rev': id_reverso, 'ua': ahora, 'id': id_asiento, 'e': id_empresa},
     )
     db.session.commit()
     return {
-        'asiento_original': _asiento_out(id_asiento),
-        'asiento_reverso': _asiento_out(id_reverso),
+        'asiento_original': _asiento_out(id_empresa, id_asiento),
+        'asiento_reverso': _asiento_out(id_empresa, id_reverso),
     }

@@ -3,6 +3,7 @@ from typing import Dict, Any
 from marshmallow import ValidationError
 from sqlalchemy import text
 from utils.db import db
+from utils.alcance_contable import plan_propio
 from models.cuenta_contable import CuentaContable
 from schemas.cuenta_contable_schema import (
     CuentaContableCrearSchema,
@@ -23,9 +24,10 @@ def _calcular_nivel(id_plan: str, id_padre: str | None) -> int:
     return (padre.nivel or 1) + 1
 
 
-def crear_cuenta_contable(payload: Dict[str, Any]) -> Dict[str, Any]:
+def crear_cuenta_contable(id_empresa: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     data = CuentaContableCrearSchema().load(payload or {})
     id_plan = str(data['id_plan_contable'])
+    plan_propio(id_empresa, id_plan)
     codigo = data['codigo']
     dup = CuentaContable.query.filter_by(id_plan_contable=id_plan, codigo=codigo).first()
     if dup:
@@ -50,11 +52,12 @@ def crear_cuenta_contable(payload: Dict[str, Any]) -> Dict[str, Any]:
     return CuentaContableOutSchema().dump(row)
 
 
-def actualizar_cuenta_contable(id_cuenta: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+def actualizar_cuenta_contable(id_empresa: str, id_cuenta: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     data = CuentaContableActualizarSchema().load(payload or {})
     row = CuentaContable.query.filter_by(id_cuenta_contable=id_cuenta).first()
     if not row:
         raise ValidationError({'id': ['Cuenta no encontrada']})
+    plan_propio(id_empresa, row.id_plan_contable)
     for key, value in data.items():
         setattr(row, key, value)
     row.updated_at = datetime.utcnow()
@@ -62,20 +65,22 @@ def actualizar_cuenta_contable(id_cuenta: str, payload: Dict[str, Any]) -> Dict[
     return CuentaContableOutSchema().dump(row)
 
 
-def patch_activo_cuenta(id_cuenta: str, activo: bool) -> Dict[str, Any]:
+def patch_activo_cuenta(id_empresa: str, id_cuenta: str, activo: bool) -> Dict[str, Any]:
     row = CuentaContable.query.filter_by(id_cuenta_contable=id_cuenta).first()
     if not row:
         raise ValidationError({'id': ['Cuenta no encontrada']})
+    plan_propio(id_empresa, row.id_plan_contable)
     row.estado = bool(activo)
     row.updated_at = datetime.utcnow()
     db.session.commit()
     return CuentaContableOutSchema().dump(row)
 
 
-def eliminar_cuenta_contable(id_cuenta: str) -> None:
+def eliminar_cuenta_contable(id_empresa: str, id_cuenta: str) -> None:
     row = CuentaContable.query.filter_by(id_cuenta_contable=id_cuenta).first()
     if not row:
         raise ValidationError({'id': ['Cuenta no encontrada']})
+    plan_propio(id_empresa, row.id_plan_contable)
 
     hijos = CuentaContable.query.filter_by(id_cuenta_padre=id_cuenta).count()
     if hijos > 0:

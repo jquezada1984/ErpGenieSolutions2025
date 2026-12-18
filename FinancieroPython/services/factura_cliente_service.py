@@ -103,6 +103,7 @@ def _insertar_lineas(session, id_factura: str, lineas_in: List[dict]) -> Decimal
                 descuento_porcentaje=calc['descuento_porcentaje'],
                 descuento_valor=calc['descuento_valor'],
                 subtotal=calc['subtotal'],
+                tasa_iva=calc['tasa_iva'],
                 id_cuenta_contable=calc['id_cuenta_contable'],
                 orden=calc['orden'],
             )
@@ -138,6 +139,7 @@ def _factura_out(factura: Factura) -> Dict[str, Any]:
                 'descuento_porcentaje': float(l.descuento_porcentaje or 0),
                 'descuento_valor': float(l.descuento_valor or 0),
                 'subtotal': float(l.subtotal),
+                'tasa_iva': float(l.tasa_iva or 0),
                 'id_cuenta_contable': l.id_cuenta_contable,
                 'orden': l.orden,
             }

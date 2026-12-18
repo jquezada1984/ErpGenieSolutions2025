@@ -37,7 +37,7 @@ def listar_movimientos_exportar(
                 INNER JOIN cuenta_contable c ON c.id_cuenta_contable = m.id_cuenta_contable
                 INNER JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
                 WHERE a.id_empresa = :emp
-                  AND a.estado = 'APROBADO'
+                  AND a.estado IN ('APROBADO', 'REVERSED')
                   AND a.fecha_asiento >= :desde
                   AND a.fecha_asiento <= :hasta
                   {extra}
@@ -65,11 +65,13 @@ def ejecutar_exportacion(
                    FROM asiento_contable a
                    WHERE m.id_asiento_contable = a.id_asiento_contable
                      AND a.id_empresa = :emp
-                     AND m.id_movimiento_contable = ANY(:ids)
+                     AND a.estado IN ('APROBADO', 'REVERSED')
+                     AND a.fecha_asiento >= :desde AND a.fecha_asiento <= :hasta
+                     AND m.id_movimiento_contable = ANY(CAST(:ids AS uuid[]))
                      AND m.fecha_exportacion IS NULL
                    RETURNING m.id_movimiento_contable"""
             ),
-            {'now': now, 'emp': id_empresa, 'ids': ids_movimientos},
+            {'now': now, 'emp': id_empresa, 'ids': ids_movimientos, 'desde': fecha_desde, 'hasta': fecha_hasta},
         )
     else:
         result = db.session.execute(
@@ -79,7 +81,7 @@ def ejecutar_exportacion(
                    FROM asiento_contable a
                    WHERE m.id_asiento_contable = a.id_asiento_contable
                      AND a.id_empresa = :emp
-                     AND a.estado = 'APROBADO'
+                     AND a.estado IN ('APROBADO', 'REVERSED')
                      AND a.fecha_asiento >= :desde
                      AND a.fecha_asiento <= :hasta
                      AND m.fecha_exportacion IS NULL

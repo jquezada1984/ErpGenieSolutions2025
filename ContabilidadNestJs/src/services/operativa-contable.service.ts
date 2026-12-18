@@ -112,10 +112,11 @@ export class OperativaContableService {
        FROM movimiento_contable m
        INNER JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
        INNER JOIN cuenta_contable c ON c.id_cuenta_contable = m.id_cuenta_contable
-       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
+       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable AND d.id_empresa = a.id_empresa
+       INNER JOIN plan_contable p ON p.id_plan_contable = c.id_plan_contable AND p.id_empresa IN ($1, 'a0000000-0000-4000-8000-000000000001'::uuid)
        WHERE m.id_cuenta_contable = $2
          AND a.id_empresa = $1
-         AND a.estado = 'APROBADO'
+         AND a.estado IN ('APROBADO', 'REVERSED')
          AND a.fecha_asiento >= $3
          AND a.fecha_asiento <= $4
        ORDER BY a.fecha_asiento ASC, a.numero_asiento ASC, m.orden ASC`,
@@ -161,9 +162,10 @@ export class OperativaContableService {
        FROM movimiento_contable m
        INNER JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
        INNER JOIN cuenta_contable c ON c.id_cuenta_contable = m.id_cuenta_contable
-       INNER JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
+       INNER JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable AND d.id_empresa = a.id_empresa
+       INNER JOIN plan_contable p ON p.id_plan_contable = c.id_plan_contable AND p.id_empresa IN ($1, 'a0000000-0000-4000-8000-000000000001'::uuid)
        WHERE a.id_empresa = $1
-         AND a.estado = 'APROBADO'
+         AND a.estado IN ('APROBADO', 'REVERSED')
          AND a.fecha_asiento >= $2
          AND a.fecha_asiento <= $3
          ${extra}
@@ -191,7 +193,6 @@ export class OperativaContableService {
     filtros: SaldosFiltros = {},
   ): Promise<SaldoCuentaRow[]> {
     const params: unknown[] = [id_empresa, fecha_desde, fecha_hasta];
-    let extraJoin = '';
     let extraWhere = '';
 
     if (filtros.id_diario) {
@@ -218,15 +219,14 @@ export class OperativaContableService {
          COALESCE(SUM(m.debe), 0) - COALESCE(SUM(m.haber), 0) AS saldo
        FROM cuenta_contable c
        INNER JOIN plan_contable p ON p.id_plan_contable = c.id_plan_contable
-       LEFT JOIN movimiento_contable m ON m.id_cuenta_contable = c.id_cuenta_contable
-       LEFT JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
+       INNER JOIN movimiento_contable m ON m.id_cuenta_contable = c.id_cuenta_contable
+       INNER JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
          AND a.id_empresa = $1
-         AND a.estado = 'APROBADO'
+         AND a.estado IN ('APROBADO', 'REVERSED')
          AND a.fecha_asiento >= $2
          AND a.fecha_asiento <= $3
          ${extraWhere}
-       ${extraJoin}
-       WHERE p.id_empresa = $1 AND p.estado = true AND c.estado = true
+       WHERE p.id_empresa IN ($1, 'a0000000-0000-4000-8000-000000000001'::uuid)
        GROUP BY c.id_cuenta_contable, c.codigo, c.nombre, c.nivel
        HAVING COALESCE(SUM(m.debe), 0) <> 0 OR COALESCE(SUM(m.haber), 0) <> 0
        ORDER BY c.codigo ASC`,

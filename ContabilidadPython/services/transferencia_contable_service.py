@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from marshmallow import ValidationError
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from utils.db import db
 
 
@@ -47,14 +48,10 @@ def _diario_id(id_empresa: str, codigo: str) -> Optional[str]:
 
 
 def _siguiente_numero(id_empresa: str, prefijo: str, fecha: date) -> str:
-    count = db.session.execute(
-        text(
-            """SELECT COUNT(*) FROM asiento_contable
-               WHERE id_empresa = :e AND EXTRACT(YEAR FROM fecha_asiento) = :y"""
-        ),
-        {'e': id_empresa, 'y': fecha.year},
-    ).scalar() or 0
-    return f'{prefijo}-{fecha.year}-{str(int(count) + 1).zfill(6)}'
+    return db.session.execute(
+        text("SELECT public.fn_contab_numero_asiento(CAST(:e AS uuid), :p, CAST(:f AS date))"),
+        {'e': id_empresa, 'p': prefijo, 'f': fecha},
+    ).scalar_one()
 
 
 def _filtro_tercero(es_cliente: bool) -> str:
@@ -66,7 +63,7 @@ def _lineas_sql(es_cliente: bool, vinculadas: Optional[bool] = None) -> str:
     if vinculadas is True:
         extra = ' AND fl.vinculado = true'
     elif vinculadas is False:
-        extra = ' AND (fl.vinculado = false OR fl.vinculado IS NULL)'
+        extra = ' AND (fl.vinculado = false OR fl.vinculado IS NULL) AND COALESCE(fl.transferido, false) = false'
     return f"""
         SELECT fl.id_factura_linea, fl.id_factura, fl.id_item, fl.descripcion, fl.cantidad,
                fl.precio_unitario, fl.subtotal, fl.id_cuenta_contable, fl.tasa_iva,
@@ -77,8 +74,8 @@ def _lineas_sql(es_cliente: bool, vinculadas: Optional[bool] = None) -> str:
                c.codigo AS cuenta_codigo, c.nombre AS cuenta_nombre
         FROM factura_linea fl
         INNER JOIN factura f ON f.id_factura = fl.id_factura
-        INNER JOIN tercero t ON t.id_tercero = f.id_tercero
-        LEFT JOIN item i ON i.id_item = fl.id_item
+        INNER JOIN tercero t ON t.id_tercero = f.id_tercero AND t.id_empresa = f.id_empresa
+        LEFT JOIN item i ON i.id_item = fl.id_item AND i.id_empresa = f.id_empresa
         LEFT JOIN cuenta_contable c ON c.id_cuenta_contable = fl.id_cuenta_contable
         WHERE f.id_empresa = :emp AND {_filtro_tercero(es_cliente)}
           AND f.estado NOT IN ('BORRADOR', 'ANULADA')
@@ -95,7 +92,7 @@ def resumen_vinculacion(id_empresa: str, anio: int, es_cliente: bool) -> Dict[st
                COALESCE(SUM(fl.subtotal), 0) AS total
         FROM factura_linea fl
         INNER JOIN factura f ON f.id_factura = fl.id_factura
-        INNER JOIN tercero t ON t.id_tercero = f.id_tercero
+        INNER JOIN tercero t ON t.id_tercero = f.id_tercero AND t.id_empresa = f.id_empresa
         LEFT JOIN cuenta_contable c ON c.id_cuenta_contable = fl.id_cuenta_contable
         WHERE f.id_empresa = :emp AND {_filtro_tercero(es_cliente)}
           AND EXTRACT(YEAR FROM f.fecha_factura) = :anio
@@ -105,7 +102,7 @@ def resumen_vinculacion(id_empresa: str, anio: int, es_cliente: bool) -> Dict[st
     """
     no_vinc = [dict(r) for r in db.session.execute(text(sql), {'emp': id_empresa, 'anio': anio}).mappings()]
     sql2 = sql.replace(
-        'AND (fl.vinculado = false OR fl.vinculado IS NULL)',
+        'AND (fl.vinculado = false OR fl.vinculado IS NULL) AND COALESCE(fl.transferido, false) = false',
         'AND fl.vinculado = true',
     )
     vinc = [dict(r) for r in db.session.execute(text(sql2), {'emp': id_empresa, 'anio': anio}).mappings()]
@@ -144,11 +141,9 @@ def vincular_automatico(id_empresa: str, anio: int, es_cliente: bool) -> Dict[st
         if not cuenta:
             continue
         db.session.execute(
-            text(
-                """UPDATE factura_linea SET id_cuenta_sugerida = :sug, id_cuenta_contable = :cta,
-                   vinculado = true WHERE id_factura_linea = :id"""
-            ),
-            {'sug': cuenta, 'cta': cuenta, 'id': str(row['id_factura_linea'])},
+            text("""SELECT public.sp_contab_vincular_lineas(
+                 CAST(:e AS uuid), CAST(:ids AS uuid[]), CAST(:cta AS uuid))"""),
+            {'e': id_empresa, 'ids': [str(row['id_factura_linea'])], 'cta': cuenta},
         )
         actualizados += 1
     db.session.commit()
@@ -158,15 +153,22 @@ def vincular_automatico(id_empresa: str, anio: int, es_cliente: bool) -> Dict[st
 def vincular_lineas(id_empresa: str, ids_lineas: List[str], id_cuenta: str) -> Dict[str, Any]:
     if not ids_lineas or not id_cuenta:
         raise ValidationError({'campos': ['ids_lineas e id_cuenta_contable obligatorios']})
-    db.session.execute(
-        text(
-            """UPDATE factura_linea SET id_cuenta_contable = :cta, id_cuenta_sugerida = :cta,
-               vinculado = true WHERE id_factura_linea = ANY(:ids)"""
-        ),
-        {'cta': id_cuenta, 'ids': ids_lineas},
-    )
-    db.session.commit()
-    return {'actualizados': len(ids_lineas)}
+    try:
+        actualizados = db.session.execute(
+            text("""SELECT public.sp_contab_vincular_lineas(
+                 CAST(:e AS uuid), CAST(:ids AS uuid[]), CAST(:cta AS uuid))"""),
+            {'e': id_empresa, 'ids': ids_lineas, 'cta': id_cuenta},
+        ).scalar_one()
+        db.session.commit()
+        return {'actualizados': int(actualizados)}
+    except DBAPIError as exc:
+        db.session.rollback()
+        if getattr(exc.orig, 'pgcode', None) == 'P0001':
+            raise ValidationError({'contabilidad': [exc.orig.diag.message_primary]}) from exc
+        raise
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def cambiar_cuenta_lineas(id_empresa: str, ids_lineas: List[str], id_cuenta: str) -> Dict[str, Any]:
@@ -183,12 +185,12 @@ def preview_registro(
         SELECT f.fecha_factura AS fecha, f.numero_factura AS doc_ref,
                c.codigo AS cuenta_codigo, NULL::text AS subcuenta,
                COALESCE(fl.descripcion, '') AS etiqueta,
-               CASE WHEN :es_cliente THEN fl.subtotal ELSE 0 END AS debe,
-               CASE WHEN :es_cliente THEN 0 ELSE fl.subtotal END AS haber,
+               CASE WHEN :es_cliente THEN 0 ELSE fl.subtotal END AS debe,
+               CASE WHEN :es_cliente THEN fl.subtotal ELSE 0 END AS haber,
                NULL::text AS forma_pago
         FROM factura_linea fl
         INNER JOIN factura f ON f.id_factura = fl.id_factura
-        INNER JOIN tercero t ON t.id_tercero = f.id_tercero
+        INNER JOIN tercero t ON t.id_tercero = f.id_tercero AND t.id_empresa = f.id_empresa
         INNER JOIN cuenta_contable c ON c.id_cuenta_contable = fl.id_cuenta_contable
         WHERE f.id_empresa = :emp AND fl.vinculado = true AND fl.transferido = false
           AND f.fecha_factura >= :desde AND f.fecha_factura <= :hasta
@@ -256,8 +258,8 @@ def _procesar_factura(id_empresa: str, id_factura: str, es_cliente: bool) -> Dic
         text(
             f"""SELECT f.id_factura, f.fecha_factura, f.estado, f.numero_factura
                FROM factura f
-               INNER JOIN tercero t ON t.id_tercero = f.id_tercero
-               WHERE f.id_factura = :f AND f.id_empresa = :e AND {rol}"""
+               INNER JOIN tercero t ON t.id_tercero = f.id_tercero AND t.id_empresa = f.id_empresa
+               WHERE f.id_factura = :f AND f.id_empresa = :e AND {rol} FOR UPDATE OF f"""
         ),
         {'f': id_factura, 'e': id_empresa},
     ).mappings().first()
@@ -281,10 +283,10 @@ def _procesar_factura(id_empresa: str, id_factura: str, es_cliente: bool) -> Dic
             f"""SELECT fl.id_factura_linea, fl.id_item, fl.vinculado, fl.transferido,
                       fl.id_cuenta_contable, {col_item} AS id_cuenta_item
                FROM factura_linea fl
-               LEFT JOIN item i ON i.id_item = fl.id_item
+               LEFT JOIN item i ON i.id_item = fl.id_item AND i.id_empresa = :e
                WHERE fl.id_factura = :f AND (fl.transferido = false OR fl.transferido IS NULL)"""
         ),
-        {'f': id_factura},
+        {'f': id_factura, 'e': id_empresa},
     ).mappings().all()
 
     vinculados = 0
@@ -297,14 +299,12 @@ def _procesar_factura(id_empresa: str, id_factura: str, es_cliente: bool) -> Dic
         if not cuenta:
             continue
         db.session.execute(
-            text(
-                """UPDATE factura_linea SET id_cuenta_sugerida = :sug, id_cuenta_contable = :cta,
-                   vinculado = true WHERE id_factura_linea = :id"""
-            ),
-            {'sug': cuenta, 'cta': cuenta, 'id': str(row['id_factura_linea'])},
+            text("""SELECT public.sp_contab_vincular_lineas(
+                 CAST(:e AS uuid), CAST(:ids AS uuid[]), CAST(:cta AS uuid))"""),
+            {'e': id_empresa, 'ids': [str(row['id_factura_linea'])], 'cta': cuenta},
         )
         vinculados += 1
-    db.session.commit()
+    db.session.flush()
 
     diario = 'VT' if es_cliente else 'AC'
     resultado = _registro_facturas(id_empresa, es_cliente, fecha_str, fecha_str, diario, id_factura=id_factura)
@@ -423,91 +423,24 @@ def _registro_facturas(
     codigo_diario: str,
     id_factura: Optional[str] = None,
 ) -> Dict[str, Any]:
-    id_diario = _diario_id(id_empresa, codigo_diario)
-    if not id_diario:
-        raise ValidationError({'diario': [f'Diario {codigo_diario} no encontrado']})
-
-    cuenta_tercero = _cuenta_defecto(
-        id_empresa, 'TERCERO_CLIENTE' if es_cliente else 'TERCERO_PROVEEDOR'
-    )
-    if not cuenta_tercero:
-        raise ValidationError({'cuenta': ['Cuenta tercero por defecto no configurada']})
-
-    sql = """
-        SELECT fl.id_factura_linea, fl.id_factura, fl.descripcion, fl.subtotal,
-               fl.id_cuenta_contable, f.numero_factura, f.fecha_factura
-        FROM factura_linea fl
-        INNER JOIN factura f ON f.id_factura = fl.id_factura
-        INNER JOIN tercero t ON t.id_tercero = f.id_tercero
-        WHERE f.id_empresa = :emp AND """ + (_filtro_tercero(es_cliente)) + """
-          AND fl.vinculado = true AND fl.transferido = false
-          AND f.fecha_factura >= :desde AND f.fecha_factura <= :hasta
-    """
-    params: Dict[str, Any] = {'emp': id_empresa, 'desde': desde, 'hasta': hasta}
-    if id_factura:
-        sql += ' AND f.id_factura = :idf'
-        params['idf'] = id_factura
-
-    lineas = db.session.execute(text(sql), params).mappings().all()
-
-    asientos_creados = 0
-    for lin in lineas:
-        monto = Decimal(str(lin['subtotal'] or 0))
-        if monto <= 0:
-            continue
-        fecha = lin['fecha_factura']
-        id_asiento = str(uuid.uuid4())
-        numero = _siguiente_numero(id_empresa, codigo_diario, fecha)
-        concepto = f"Factura {lin['numero_factura']} - {lin['descripcion'] or ''}"
-        ref = str(lin['numero_factura'] or '')
-
-        db.session.execute(
-            text(
-                """INSERT INTO asiento_contable
-                   (id_asiento_contable, id_empresa, id_diario_contable, numero_asiento,
-                    fecha_asiento, concepto, referencia, total_debe, total_haber, estado)
-                   VALUES (:id, :emp, :dia, :num, :fec, :con, :ref, :td, :th, 'APROBADO')"""
-            ),
-            {
-                'id': id_asiento, 'emp': id_empresa, 'dia': id_diario, 'num': numero,
-                'fec': fecha, 'con': concepto, 'ref': ref,
-                'td': float(monto), 'th': float(monto),
-            },
-        )
-        if es_cliente:
-            movs = [
-                (cuenta_tercero, float(monto), 0, 1),
-                (str(lin['id_cuenta_contable']), 0, float(monto), 2),
-            ]
-        else:
-            movs = [
-                (str(lin['id_cuenta_contable']), float(monto), 0, 1),
-                (cuenta_tercero, 0, float(monto), 2),
-            ]
-        for id_cta, debe, haber, orden in movs:
-            db.session.execute(
-                text(
-                    """INSERT INTO movimiento_contable
-                       (id_movimiento_contable, id_asiento_contable, id_cuenta_contable,
-                        concepto, debe, haber, orden)
-                       VALUES (:idm, :ida, :idc, :con, :d, :h, :o)"""
-                ),
-                {
-                    'idm': str(uuid.uuid4()), 'ida': id_asiento, 'idc': id_cta,
-                    'con': concepto, 'd': debe, 'h': haber, 'o': orden,
-                },
-            )
-        db.session.execute(
-            text(
-                """UPDATE factura_linea SET transferido = true, id_asiento_contable = :as
-                   WHERE id_factura_linea = :id"""
-            ),
-            {'as': id_asiento, 'id': str(lin['id_factura_linea'])},
-        )
-        asientos_creados += 1
-
-    db.session.commit()
-    return {'asientos_creados': asientos_creados}
+    try:
+        resultado = db.session.execute(
+            text("""SELECT public.sp_contab_registrar_facturas(
+                 CAST(:e AS uuid), :cliente, CAST(:desde AS date), CAST(:hasta AS date),
+                 :diario, CAST(:factura AS uuid))"""),
+            {'e': id_empresa, 'cliente': es_cliente, 'desde': desde,
+             'hasta': hasta, 'diario': codigo_diario, 'factura': id_factura},
+        ).scalar_one()
+        db.session.commit()
+        return {'asientos_creados': int(resultado)}
+    except DBAPIError as exc:
+        db.session.rollback()
+        if getattr(exc.orig, 'pgcode', None) == 'P0001':
+            raise ValidationError({'contabilidad': [exc.orig.diag.message_primary]}) from exc
+        raise
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def _registro_banco(
@@ -604,7 +537,7 @@ def exportar_documentos_origen(
             text(
                 """SELECT 'factura_cliente' AS tipo, f.numero_factura, f.fecha_factura,
                           t.nombre, f.subtotal, f.estado
-                   FROM factura f INNER JOIN tercero t ON t.id_tercero = f.id_tercero
+                   FROM factura f INNER JOIN tercero t ON t.id_tercero = f.id_tercero AND t.id_empresa = f.id_empresa
                    WHERE f.id_empresa = :e AND t.cliente = true
                      AND f.fecha_factura >= :d AND f.fecha_factura <= :h"""
             ),
@@ -618,7 +551,7 @@ def exportar_documentos_origen(
             text(
                 """SELECT 'factura_proveedor' AS tipo, f.numero_factura, f.fecha_factura,
                           t.nombre, f.subtotal, f.estado
-                   FROM factura f INNER JOIN tercero t ON t.id_tercero = f.id_tercero
+                   FROM factura f INNER JOIN tercero t ON t.id_tercero = f.id_tercero AND t.id_empresa = f.id_empresa
                    WHERE f.id_empresa = :e AND t.proveedor = true
                      AND f.fecha_factura >= :d AND f.fecha_factura <= :h"""
             ),

@@ -41,6 +41,10 @@ export class FacturaLinea {
   @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
   descuento_valor: string | null;
 
+  @Field(() => String, { nullable: true })
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  tasa_iva: string | null;
+
   @Field(() => String)
   @Column({ type: 'decimal', precision: 15, scale: 2 })
   subtotal: string;

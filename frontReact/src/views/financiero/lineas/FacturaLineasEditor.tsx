@@ -113,6 +113,7 @@ export function lineasDesdeApi(
     precio_unitario: string | number;
     descuento_porcentaje?: string | number | null;
     descuento_valor?: string | number | null;
+    tasa_iva?: string | number | null;
   }> | null | undefined,
 ): LineaFacturaDraft[] {
   return (rows || []).map((r, i) => ({
@@ -122,7 +123,7 @@ export function lineasDesdeApi(
     cantidad: String(r.cantidad ?? '1'),
     precio_unitario: String(r.precio_unitario ?? '0'),
     descuento_porcentaje: String(r.descuento_porcentaje ?? '0'),
-    tasa_iva: '0',
+    tasa_iva: String(r.tasa_iva ?? '0'),
     precio_compra: '0',
     tipo_item_codigo: undefined,
   }));
