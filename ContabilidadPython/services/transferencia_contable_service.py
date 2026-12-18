@@ -5,9 +5,6 @@ from __future__ import annotations
 
 import csv
 import io
-import uuid
-from datetime import date, datetime
-from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 from marshmallow import ValidationError
@@ -27,31 +24,11 @@ def _config(id_empresa: str) -> Dict[str, Any]:
 def _cuenta_defecto(id_empresa: str, tipo: str) -> Optional[str]:
     r = db.session.execute(
         text(
-            """SELECT id_cuenta_contable FROM cuenta_contable_defecto
-               WHERE id_empresa = :e AND tipo_operacion = :t AND estado = true
-               AND id_cuenta_contable IS NOT NULL LIMIT 1"""
+            """SELECT public.fn_contab_cuenta_regla(CAST(:e AS uuid), :t, false)"""
         ),
         {'e': id_empresa, 't': tipo},
     ).scalar()
     return str(r) if r else None
-
-
-def _diario_id(id_empresa: str, codigo: str) -> Optional[str]:
-    r = db.session.execute(
-        text(
-            """SELECT id_diario_contable FROM diario_contable
-               WHERE id_empresa = :e AND codigo = :c AND estado = true LIMIT 1"""
-        ),
-        {'e': id_empresa, 'c': codigo},
-    ).scalar()
-    return str(r) if r else None
-
-
-def _siguiente_numero(id_empresa: str, prefijo: str, fecha: date) -> str:
-    return db.session.execute(
-        text("SELECT public.fn_contab_numero_asiento(CAST(:e AS uuid), :p, CAST(:f AS date))"),
-        {'e': id_empresa, 'p': prefijo, 'f': fecha},
-    ).scalar_one()
 
 
 def _filtro_tercero(es_cliente: bool) -> str:
@@ -134,6 +111,7 @@ def vincular_automatico(id_empresa: str, anio: int, es_cliente: bool) -> Dict[st
         raise ValidationError({'config': ['Transferencia de compras deshabilitada']})
 
     sql = _lineas_sql(es_cliente, False)
+    db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
     rows = db.session.execute(text(sql), {'emp': id_empresa, 'anio': anio}).mappings().all()
     actualizados = 0
     for row in rows:
@@ -214,14 +192,15 @@ def _preview_banco(
         SELECT mb.fecha_movimiento AS fecha, mb.numero_documento AS doc_ref,
                c.codigo AS cuenta_codigo, NULL::text AS subcuenta,
                mb.concepto AS etiqueta, mb.tipo_movimiento AS forma_pago,
-               CASE WHEN UPPER(mb.tipo_movimiento) IN ('INGRESO', 'ABONO') THEN ABS(mb.monto) ELSE 0 END AS debe,
-               CASE WHEN UPPER(mb.tipo_movimiento) IN ('EGRESO', 'CARGO') THEN ABS(mb.monto) ELSE 0 END AS haber
+               CASE WHEN UPPER(mb.tipo_movimiento) IN ('INGRESO', 'ABONO', 'DEPOSITO', 'CREDITO', 'TRANSFERENCIA_ENTRADA') THEN ABS(mb.monto) ELSE 0 END AS debe,
+               CASE WHEN UPPER(mb.tipo_movimiento) IN ('EGRESO', 'CARGO', 'RETIRO', 'DEBITO', 'TRANSFERENCIA_SALIDA') THEN ABS(mb.monto) ELSE 0 END AS haber
         FROM movimiento_bancario mb
-        INNER JOIN cuenta_bancaria cb ON cb.id_cuenta_bancaria = mb.id_cuenta_bancaria
+        INNER JOIN cuenta_bancaria cb ON cb.id_cuenta_bancaria = mb.id_cuenta_bancaria AND cb.id_empresa = mb.id_empresa
         LEFT JOIN cuenta_contable c ON c.id_cuenta_contable = cb.id_cuenta_contable
         WHERE mb.id_empresa = :emp AND mb.id_asiento_contable IS NULL
           AND mb.fecha_movimiento >= :desde AND mb.fecha_movimiento <= :hasta
-          AND COALESCE(mb.tipo_movimiento, '') <> 'reversa'
+          AND lower(mb.tipo_movimiento) <> 'reversa' AND mb.id_movimiento_reversado IS NULL
+          AND NOT EXISTS (SELECT 1 FROM movimiento_bancario r WHERE r.id_empresa=mb.id_empresa AND r.id_movimiento_reversado=mb.id_movimiento_bancario)
           {extra}
         ORDER BY mb.fecha_movimiento
     """
@@ -233,7 +212,6 @@ def _preview_banco(
 
 
 def ejecutar_registro(id_empresa: str, origen: str, desde: str, hasta: str) -> Dict[str, Any]:
-    _validar_prerequisitos(id_empresa, desde, hasta)
     if origen == 'ventas':
         return _registro_facturas(id_empresa, True, desde, hasta, 'VT')
     if origen == 'compras':
@@ -252,6 +230,20 @@ def procesar_factura_proveedor(id_empresa: str, id_factura: str) -> Dict[str, An
 
 
 def _procesar_factura(id_empresa: str, id_factura: str, es_cliente: bool) -> Dict[str, Any]:
+    try:
+        db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
+        return _procesar_factura_en_transaccion(id_empresa, id_factura, es_cliente)
+    except DBAPIError as exc:
+        db.session.rollback()
+        if getattr(exc.orig, 'pgcode', None) == 'P0001':
+            raise ValidationError({'contabilidad': [exc.orig.diag.message_primary]}) from exc
+        raise
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def _procesar_factura_en_transaccion(id_empresa: str, id_factura: str, es_cliente: bool) -> Dict[str, Any]:
     rol = 't.cliente = true' if es_cliente else 't.proveedor = true'
     etiqueta = 'cliente' if es_cliente else 'proveedor'
     fac = db.session.execute(
@@ -274,7 +266,6 @@ def _procesar_factura(id_empresa: str, id_factura: str, es_cliente: bool) -> Dic
     else:
         fecha_str = str(fecha)[:10]
 
-    _validar_prerequisitos(id_empresa, fecha_str, fecha_str)
 
     col_item = 'i.id_cuenta_venta' if es_cliente else 'i.id_cuenta_compra'
     tipo_def = 'PRODUCTO_VENTA_NACIONAL' if es_cliente else 'PRODUCTO_COMPRA_NACIONAL'
@@ -351,68 +342,18 @@ def procesar_ajuste_inventario(
 
 
 def procesar_pago(id_empresa: str, id_pago: str) -> Dict[str, Any]:
-    """Registra en diario BQ el movimiento bancario del cobro/pago validado."""
-    pago = db.session.execute(
-        text(
-            """SELECT id_pago, numero_pago, fecha_pago, estado, monto, tipo_pago
-               FROM pago WHERE id_pago = :p AND id_empresa = :e"""
-        ),
-        {'p': id_pago, 'e': id_empresa},
-    ).mappings().first()
-    if not pago:
-        raise ValidationError({'id_pago': ['Pago no encontrado']})
-    if pago['estado'] != 'VALIDADA':
-        raise ValidationError({'estado': ['Solo se contabilizan pagos VALIDADA']})
-
-    fecha = pago['fecha_pago']
-    if hasattr(fecha, 'isoformat'):
-        fecha_str = fecha.isoformat()[:10]
-    else:
-        fecha_str = str(fecha)[:10]
-    _validar_prerequisitos(id_empresa, fecha_str, fecha_str)
-
-    resultado = _registro_banco(id_empresa, fecha_str, fecha_str, numero_documento=pago['numero_pago'])
-    asiento = db.session.execute(
-        text(
-            """SELECT id_asiento_contable FROM movimiento_bancario
-               WHERE id_empresa = :e AND numero_documento = :doc
-                 AND id_asiento_contable IS NOT NULL
-               ORDER BY created_at DESC LIMIT 1"""
-        ),
-        {'e': id_empresa, 'doc': pago['numero_pago']},
-    ).scalar()
-    if asiento:
-        db.session.execute(
-            text(
-                """UPDATE pago SET id_asiento_contable = :a
-                   WHERE id_pago = :p AND id_asiento_contable IS NULL"""
-            ),
-            {'a': str(asiento), 'p': id_pago},
-        )
-        db.session.commit()
-    return {'id_pago': id_pago, 'numero_pago': pago['numero_pago'], **resultado}
-
-
-def _validar_prerequisitos(id_empresa: str, desde: str, hasta: str) -> None:
-    periodo = db.session.execute(
-        text(
-            """SELECT id_periodo_contable FROM periodo_contable
-               WHERE id_empresa = :e AND estado = 'ABIERTO'
-                 AND fecha_inicio <= :desde AND fecha_fin >= :hasta LIMIT 1"""
-        ),
-        {'e': id_empresa, 'desde': desde, 'hasta': hasta},
-    ).scalar()
-    if not periodo:
-        raise ValidationError({'periodo': ['No hay periodo contable ABIERTO para el rango']})
-    defecto = db.session.execute(
-        text(
-            """SELECT COUNT(*) FROM cuenta_contable_defecto
-               WHERE id_empresa = :e AND estado = true AND id_cuenta_contable IS NOT NULL"""
-        ),
-        {'e': id_empresa},
-    ).scalar()
-    if not defecto or int(defecto) < 1:
-        raise ValidationError({'cuentas_defecto': ['Defina cuentas contables por defecto']})
+    """El movimiento, asiento y vínculo del pago se registran en una sola transacción."""
+    try:
+        pago = db.session.execute(text("""SELECT numero_pago,fecha_pago FROM pago
+            WHERE id_empresa=CAST(:e AS uuid) AND id_pago=CAST(:p AS uuid)"""),
+            {'e': id_empresa, 'p': id_pago}).mappings().first()
+        if not pago:
+            raise ValidationError({'id_pago': ['Pago no encontrado']})
+        resultado = _registro_banco(id_empresa, pago['fecha_pago'], pago['fecha_pago'], id_pago=id_pago)
+        return {'id_pago': id_pago, 'numero_pago': pago['numero_pago'], **resultado}
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def _registro_facturas(
@@ -444,83 +385,22 @@ def _registro_facturas(
 
 
 def _registro_banco(
-    id_empresa: str, desde: str, hasta: str, numero_documento: Optional[str] = None
+    id_empresa: str, desde: str, hasta: str, id_pago: Optional[str] = None,
 ) -> Dict[str, Any]:
-    id_diario = _diario_id(id_empresa, 'BQ')
-    if not id_diario:
-        raise ValidationError({'diario': ['Diario BQ no encontrado']})
-    transitoria = _cuenta_defecto(id_empresa, 'TRANSITORIA_BANCARIA')
-    if not transitoria:
-        raise ValidationError({'cuenta': ['Cuenta transitoria bancaria no configurada']})
-
-    movs = _preview_banco(id_empresa, desde, hasta, numero_documento=numero_documento)
-    asientos_creados = 0
-    for m in movs:
-        monto_d = Decimal(str(m.get('debe') or 0))
-        monto_h = Decimal(str(m.get('haber') or 0))
-        monto = monto_d if monto_d > 0 else monto_h
-        if monto <= 0:
-            continue
-        fecha = m['fecha']
-        id_asiento = str(uuid.uuid4())
-        numero = _siguiente_numero(id_empresa, 'BQ', fecha)
-        concepto = str(m.get('etiqueta') or 'Movimiento bancario')
-
-        cuenta_banco_row = db.session.execute(
-            text(
-                """SELECT cb.id_cuenta_contable FROM movimiento_bancario mb
-                   INNER JOIN cuenta_bancaria cb ON cb.id_cuenta_bancaria = mb.id_cuenta_bancaria
-                   WHERE mb.id_empresa = :e AND mb.numero_documento = :doc
-                     AND mb.fecha_movimiento = :fec LIMIT 1"""
-            ),
-            {'e': id_empresa, 'doc': m.get('doc_ref'), 'fec': fecha},
-        ).scalar()
-        if not cuenta_banco_row:
-            continue
-        id_cta_banco = str(cuenta_banco_row)
-
-        db.session.execute(
-            text(
-                """INSERT INTO asiento_contable
-                   (id_asiento_contable, id_empresa, id_diario_contable, numero_asiento,
-                    fecha_asiento, concepto, referencia, total_debe, total_haber, estado)
-                   VALUES (:id, :emp, :dia, :num, :fec, :con, :ref, :td, :th, 'APROBADO')"""
-            ),
-            {
-                'id': id_asiento, 'emp': id_empresa, 'dia': id_diario, 'num': numero,
-                'fec': fecha, 'con': concepto, 'ref': str(m.get('doc_ref') or ''),
-                'td': float(monto), 'th': float(monto),
-            },
-        )
-        if monto_d > 0:
-            movs_ins = [(id_cta_banco, float(monto), 0, 1), (transitoria, 0, float(monto), 2)]
-        else:
-            movs_ins = [(transitoria, float(monto), 0, 1), (id_cta_banco, 0, float(monto), 2)]
-        for id_cta, debe, haber, orden in movs_ins:
-            db.session.execute(
-                text(
-                    """INSERT INTO movimiento_contable
-                       (id_movimiento_contable, id_asiento_contable, id_cuenta_contable,
-                        concepto, debe, haber, orden)
-                       VALUES (:idm, :ida, :idc, :con, :d, :h, :o)"""
-                ),
-                {
-                    'idm': str(uuid.uuid4()), 'ida': id_asiento, 'idc': id_cta,
-                    'con': concepto, 'd': debe, 'h': haber, 'o': orden,
-                },
-            )
-        db.session.execute(
-            text(
-                """UPDATE movimiento_bancario SET id_asiento_contable = :as
-                   WHERE id_empresa = :e AND numero_documento = :doc AND fecha_movimiento = :fec
-                     AND id_asiento_contable IS NULL"""
-            ),
-            {'as': id_asiento, 'e': id_empresa, 'doc': m.get('doc_ref'), 'fec': fecha},
-        )
-        asientos_creados += 1
-
-    db.session.commit()
-    return {'asientos_creados': asientos_creados}
+    try:
+        resultado = db.session.execute(text("""SELECT public.sp_contab_registrar_banco(
+            CAST(:e AS uuid),CAST(:d AS date),CAST(:h AS date),CAST(:p AS uuid))"""),
+            {'e': id_empresa, 'd': desde, 'h': hasta, 'p': id_pago}).scalar_one()
+        db.session.commit()
+        return resultado
+    except DBAPIError as exc:
+        db.session.rollback()
+        if getattr(exc.orig, 'pgcode', None) == 'P0001':
+            raise ValidationError({'contabilidad': [exc.orig.diag.message_primary]}) from exc
+        raise
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def exportar_documentos_origen(

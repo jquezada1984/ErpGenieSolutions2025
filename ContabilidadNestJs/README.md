@@ -48,3 +48,10 @@ docker build -f Dockerfile -t contabilidad-nestjs .
 ## Puerto
 
 El servicio se ejecuta en el puerto **3004**.
+
+## Motor de contabilización (Fase 2)
+
+Ver [diseño, migraciones, pruebas y límites](../docs/auditoria/FASE_2_MOTOR_CONTABILIZACION.md).
+En homologación, aplicar 16 y 17 **después** de 12–15 y del esquema financiero requerido,
+antes de desplegar los adaptadores Python. Las migraciones no se ejecutan automáticamente
+desde NestJS. Las pruebas SQL autónomas usan PGlite y no requieren una base del ERP.

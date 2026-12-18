@@ -59,452 +59,104 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 3) sp_contab_asiento_documento
 -- ---------------------------------------------------------------------------
+-- Requiere la migración 16 del motor de contabilización.
 CREATE OR REPLACE FUNCTION public.sp_contab_asiento_documento(
-  p_id_empresa uuid,
-  p_tipo_documento text,
-  p_id_documento uuid
-) RETURNS jsonb
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  v_id_diario uuid;
-  v_id_asiento uuid;
-  v_numero text;
-  v_anio int;
-  v_cnt int;
-  v_fecha date;
-  v_monto numeric(15,2);
-  v_concepto text;
-  v_ref text;
-  v_cta_debe uuid;
-  v_cta_haber uuid;
-  v_cta_aux uuid;
-  v_tipo_nota text;
-  v_es_cliente boolean;
-  v_subtotal numeric(15,2);
-  v_iva numeric(15,2);
-  v_total numeric(15,2);
-  v_prestamo_tipo text;
-  v_pago_tipo text;
-  v_asiento_prev uuid;
-  v_tabla text;
+  p_id_empresa uuid,p_tipo_documento text,p_id_documento uuid
+) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE r record; v_fecha date; v_monto numeric; v_concepto text; v_ref text;
+  v_previo uuid; v_id uuid; v_debe text; v_haber text; v_lineas jsonb;
+  v_cliente boolean; v_lado boolean; v_cta uuid; v_base numeric; v_iva numeric;
+  v_tabla text; v_pk text; v_estado text;
 BEGIN
-  IF p_tipo_documento IS NULL OR p_id_documento IS NULL THEN
-    RAISE EXCEPTION 'tipo_documento e id_documento son obligatorios';
+  PERFORM public.fn_contab_bloquear_empresa(p_id_empresa);
+  IF p_id_documento IS NULL OR p_tipo_documento IS NULL THEN RAISE EXCEPTION 'Documento requerido'; END IF;
+  CASE p_tipo_documento
+    WHEN 'NOTA' THEN v_tabla:='nota_credito'; v_pk:='id_nota_credito';
+    WHEN 'DONACION' THEN v_tabla:='donacion'; v_pk:='id_donacion';
+    WHEN 'PRESTAMO' THEN v_tabla:='prestamo'; v_pk:='id_prestamo';
+    WHEN 'PRESTAMO_CANCELAR' THEN v_tabla:='prestamo'; v_pk:='id_prestamo';
+    WHEN 'NOMINA' THEN v_tabla:='nomina_salario'; v_pk:='id_nomina';
+    WHEN 'PAGO_VARIO' THEN v_tabla:='pago_vario'; v_pk:='id_pago_vario';
+    WHEN 'IMPUESTO' THEN v_tabla:='impuesto_especial'; v_pk:='id_impuesto_especial';
+    ELSE RAISE EXCEPTION 'Tipo de documento no soportado';
+  END CASE;
+  -- Identificadores de tabla/PK provenientes exclusivamente de la lista anterior.
+  EXECUTE format('SELECT * FROM public.%I WHERE id_empresa=$1 AND %I=$2 FOR UPDATE',v_tabla,v_pk)
+    INTO r USING p_id_empresa,p_id_documento;
+  IF r.id_empresa IS NULL THEN RAISE EXCEPTION 'Documento no encontrado'; END IF;
+  v_previo:=r.id_asiento_contable;
+  IF v_previo IS NOT NULL THEN
+    IF NOT EXISTS(SELECT 1 FROM public.asiento_contable WHERE id_empresa=p_id_empresa AND id_asiento_contable=v_previo) THEN
+      RAISE EXCEPTION 'Vínculo histórico de documento inconsistente'; END IF;
+    IF p_tipo_documento='PRESTAMO_CANCELAR' THEN
+      IF r.estado<>'CANCELADO' THEN RAISE EXCEPTION 'Préstamo no cancelado'; END IF;
+      -- Los registros históricos podían sobrescribir el asiento original. No se adivina.
+      IF NOT EXISTS(SELECT 1 FROM public.contab_motor_origen WHERE id_empresa=p_id_empresa AND tipo_origen='PRESTAMO'
+           AND id_origen=p_id_documento AND id_asiento_contable=v_previo) THEN
+        RAISE EXCEPTION 'Préstamo histórico requiere verificar asiento original antes de reversarlo'; END IF;
+      v_id:=public.sp_contab_reversar_asiento(p_id_empresa,v_previo,NULL,r.updated_at::date);
+      RETURN jsonb_build_object('id_asiento_contable',v_id,'id_asiento_original',v_previo);
+    END IF;
+    RETURN jsonb_build_object('id_asiento_contable',v_previo,'omitido',true);
   END IF;
+  IF p_tipo_documento='PRESTAMO_CANCELAR' THEN RAISE EXCEPTION 'Préstamo sin asiento original'; END IF;
+  v_estado:=CASE WHEN p_tipo_documento='PRESTAMO' THEN 'ACTIVO' ELSE 'VALIDADA' END;
+  IF r.estado IS DISTINCT FROM v_estado THEN RAISE EXCEPTION 'Estado de documento no contabilizable'; END IF;
 
-  SELECT id_diario_contable INTO v_id_diario
-  FROM public.diario_contable
-  WHERE id_empresa = p_id_empresa AND codigo = 'OD' AND estado = true
-  LIMIT 1;
-  IF v_id_diario IS NULL THEN
-    RAISE EXCEPTION 'Diario OD no encontrado para la empresa';
+  CASE p_tipo_documento
+  WHEN 'NOTA' THEN
+    v_fecha:=r.fecha_nota; v_monto:=r.total_nota; v_ref:=r.numero_nota; v_concepto:=r.motivo;
+    v_base:=r.subtotal; v_iva:=coalesce(r.total_impuestos,0);
+    IF r.tipo_nota NOT IN ('CREDITO','DEBITO') OR v_base<0 OR v_iva<0 OR v_base+v_iva<>v_monto THEN
+      RAISE EXCEPTION 'Tipo o desglose de nota inválido'; END IF;
+    SELECT CASE WHEN upper(f.numero_factura) LIKE 'FC-%' AND t.cliente THEN true
+                WHEN upper(f.numero_factura) LIKE 'FP-%' AND t.proveedor THEN false
+                WHEN upper(f.numero_factura) LIKE 'FC-%' OR upper(f.numero_factura) LIKE 'FP-%' THEN NULL
+                WHEN t.cliente AND NOT t.proveedor THEN true WHEN t.proveedor AND NOT t.cliente THEN false
+                ELSE NULL END INTO v_cliente
+      FROM public.factura f JOIN public.tercero t ON t.id_tercero=r.id_tercero AND t.id_empresa=p_id_empresa
+      WHERE f.id_empresa=p_id_empresa AND f.id_factura=r.id_factura AND f.id_tercero=r.id_tercero;
+    IF v_cliente IS NULL THEN RAISE EXCEPTION 'Factura o dirección de nota no determinada'; END IF;
+    v_lado:=(v_cliente AND r.tipo_nota='CREDITO') OR (NOT v_cliente AND r.tipo_nota='DEBITO');
+    v_concepto:=coalesce(nullif(btrim(v_concepto),''),'Nota '||v_ref);
+    v_cta:=public.fn_contab_cuenta_regla(p_id_empresa,CASE WHEN v_cliente THEN 'TERCERO_CLIENTE' ELSE 'TERCERO_PROVEEDOR' END);
+    v_lineas:=jsonb_build_array(public.fn_contab_linea(v_cta,CASE WHEN v_lado THEN 0 ELSE v_monto END,CASE WHEN v_lado THEN v_monto ELSE 0 END,v_concepto));
+    IF v_base>0 THEN
+      v_cta:=public.fn_contab_cuenta_regla(p_id_empresa,CASE WHEN v_cliente THEN 'PRODUCTO_VENTA_NACIONAL' ELSE 'PRODUCTO_COMPRA_NACIONAL' END);
+      v_lineas:=v_lineas||jsonb_build_array(public.fn_contab_linea(v_cta,CASE WHEN v_lado THEN v_base ELSE 0 END,CASE WHEN v_lado THEN 0 ELSE v_base END,v_concepto));
+    END IF;
+    IF v_iva>0 THEN
+      v_cta:=public.fn_contab_cuenta_regla(p_id_empresa,CASE WHEN v_cliente THEN 'IVA_VENTA' ELSE 'IVA_COMPRA' END);
+      v_lineas:=v_lineas||jsonb_build_array(public.fn_contab_linea(v_cta,CASE WHEN v_lado THEN v_iva ELSE 0 END,CASE WHEN v_lado THEN 0 ELSE v_iva END,'IVA nota '||v_ref));
+    END IF;
+  WHEN 'DONACION' THEN
+    v_fecha:=r.fecha; v_monto:=r.monto; v_concepto:=coalesce(r.concepto,'Donación'); v_debe:='TERCERO_CLIENTE'; v_haber:='DONACION';
+  WHEN 'PRESTAMO' THEN
+    v_fecha:=r.fecha_inicio; v_monto:=r.capital; v_ref:=r.numero; v_concepto:='Préstamo '||r.numero;
+    IF r.tipo='RECIBIDO' THEN v_debe:='TRANSITORIA_BANCARIA'; v_haber:='PRESTAMO_CAPITAL';
+    ELSIF r.tipo='OTORGADO' THEN v_debe:='PRESTAMO_CAPITAL'; v_haber:='TRANSITORIA_BANCARIA';
+    ELSE RAISE EXCEPTION 'Tipo de préstamo inválido'; END IF;
+  WHEN 'NOMINA' THEN
+    v_fecha:=r.fecha_pago; v_monto:=r.monto_neto; v_concepto:='Nómina '||r.periodo; v_debe:='NOMINA_GASTO'; v_haber:='TERCERO_USUARIO';
+  WHEN 'PAGO_VARIO' THEN
+    v_fecha:=r.fecha; v_monto:=r.monto; v_ref:=r.numero; v_concepto:=coalesce(r.concepto,'Pago vario '||r.numero);
+    IF r.tipo='INGRESO' THEN v_debe:='TRANSITORIA_BANCARIA'; v_haber:='FONDOS_SIN_ASIGNAR';
+    ELSIF r.tipo='EGRESO' THEN v_debe:='FONDOS_SIN_ASIGNAR'; v_haber:='TRANSITORIA_BANCARIA';
+    ELSE RAISE EXCEPTION 'Tipo de pago vario inválido'; END IF;
+  WHEN 'IMPUESTO' THEN
+    v_fecha:=make_date(split_part(r.periodo,'-',1)::integer,split_part(r.periodo,'-',2)::integer,1);
+    v_monto:=r.monto; v_concepto:='Impuesto '||r.codigo||' '||r.periodo; v_debe:='IMPUESTO_ESPECIAL'; v_haber:='IVA_PAGO';
+  END CASE;
+  IF v_lineas IS NULL THEN
+    v_concepto:=coalesce(nullif(btrim(v_concepto),''),p_tipo_documento);
+    v_lineas:=jsonb_build_array(public.fn_contab_linea(public.fn_contab_cuenta_regla(p_id_empresa,v_debe),v_monto,0,v_concepto),
+      public.fn_contab_linea(public.fn_contab_cuenta_regla(p_id_empresa,v_haber),0,v_monto,v_concepto));
   END IF;
-
-  -- Helper: cuenta defecto
-  -- (inline selects below)
-
-  IF p_tipo_documento = 'NOTA' THEN
-    SELECT n.id_asiento_contable, n.fecha_nota, n.tipo_nota, n.numero_nota,
-           n.subtotal, n.total_impuestos, n.total_nota, n.motivo,
-           COALESCE(t.cliente, false)
-      INTO v_asiento_prev, v_fecha, v_tipo_nota, v_ref,
-           v_subtotal, v_iva, v_total, v_concepto, v_es_cliente
-    FROM public.nota_credito n
-    INNER JOIN public.tercero t ON t.id_tercero = n.id_tercero
-    WHERE n.id_nota_credito = p_id_documento AND n.id_empresa = p_id_empresa;
-    IF v_fecha IS NULL THEN
-      RAISE EXCEPTION 'Nota no encontrada';
-    END IF;
-    IF v_asiento_prev IS NOT NULL THEN
-      RETURN jsonb_build_object('id_asiento_contable', v_asiento_prev, 'omitido', true);
-    END IF;
-    v_monto := COALESCE(v_total, 0);
-    IF v_monto <= 0 THEN
-      RAISE EXCEPTION 'Monto de nota inválido';
-    END IF;
-    v_iva := COALESCE(v_iva, 0);
-    v_subtotal := COALESCE(v_subtotal, v_monto - v_iva);
-
-    IF v_es_cliente THEN
-      SELECT id_cuenta_contable INTO v_cta_aux
-      FROM public.cuenta_contable_defecto
-      WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_CLIENTE'
-        AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      IF v_tipo_nota = 'CREDITO' THEN
-        -- NC cliente: debe ventas (+IVA), haber cliente
-        SELECT id_cuenta_contable INTO v_cta_debe
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'PRODUCTO_VENTA_NACIONAL'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_haber
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'IVA_VENTA'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        -- cta_aux = cliente (haber principal); usamos v_cta_aux como haber neto
-      ELSE
-        -- ND cliente: debe cliente, haber ventas (+IVA)
-        SELECT id_cuenta_contable INTO v_cta_debe
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_CLIENTE'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_haber
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'PRODUCTO_VENTA_NACIONAL'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_aux
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'IVA_VENTA'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      END IF;
-    ELSE
-      SELECT id_cuenta_contable INTO v_cta_aux
-      FROM public.cuenta_contable_defecto
-      WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_PROVEEDOR'
-        AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      IF v_tipo_nota = 'CREDITO' THEN
-        -- NC proveedor: debe proveedor, haber compras (+IVA)
-        SELECT id_cuenta_contable INTO v_cta_debe
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_PROVEEDOR'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_haber
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'PRODUCTO_COMPRA_NACIONAL'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_aux
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'IVA_COMPRA'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      ELSE
-        -- ND proveedor: debe compras (+IVA), haber proveedor
-        SELECT id_cuenta_contable INTO v_cta_debe
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'PRODUCTO_COMPRA_NACIONAL'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_haber
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'IVA_COMPRA'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-        SELECT id_cuenta_contable INTO v_cta_aux
-        FROM public.cuenta_contable_defecto
-        WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_PROVEEDOR'
-          AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      END IF;
-    END IF;
-
-    IF v_cta_debe IS NULL OR v_cta_haber IS NULL THEN
-      RAISE EXCEPTION 'Faltan cuentas contables por defecto para la nota';
-    END IF;
-
-    v_anio := EXTRACT(YEAR FROM v_fecha)::int;
-    SELECT COUNT(*)::int INTO v_cnt
-    FROM public.asiento_contable
-    WHERE id_empresa = p_id_empresa AND EXTRACT(YEAR FROM fecha_asiento) = v_anio;
-    v_numero := 'OD-' || v_anio::text || '-' || lpad((v_cnt + 1)::text, 6, '0');
-    v_id_asiento := gen_random_uuid();
-    v_concepto := COALESCE(v_concepto, 'Nota ' || v_tipo_nota || ' ' || COALESCE(v_ref, ''));
-
-    INSERT INTO public.asiento_contable (
-      id_asiento_contable, id_empresa, id_diario_contable, numero_asiento,
-      fecha_asiento, concepto, referencia, total_debe, total_haber, estado
-    ) VALUES (
-      v_id_asiento, p_id_empresa, v_id_diario, v_numero,
-      v_fecha, v_concepto, COALESCE(v_ref, ''), v_monto, v_monto, 'APROBADO'
-    );
-
-    IF v_es_cliente AND v_tipo_nota = 'CREDITO' THEN
-      -- Debe ventas (subtotal), debe IVA (si hay), haber cliente (total)
-      INSERT INTO public.movimiento_contable (
-        id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-      ) VALUES
-        (gen_random_uuid(), v_id_asiento, v_cta_debe, v_concepto, v_subtotal, 0, 1);
-      IF v_iva > 0 AND v_cta_haber IS NOT NULL THEN
-        INSERT INTO public.movimiento_contable (
-          id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-        ) VALUES
-          (gen_random_uuid(), v_id_asiento, v_cta_haber, v_concepto, v_iva, 0, 2);
-      ELSIF v_iva > 0 THEN
-        -- sin cuenta IVA: sumar al debe ventas
-        UPDATE public.movimiento_contable SET debe = v_monto
-        WHERE id_asiento_contable = v_id_asiento AND orden = 1;
-      END IF;
-      INSERT INTO public.movimiento_contable (
-        id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-      ) VALUES
-        (gen_random_uuid(), v_id_asiento, v_cta_aux, v_concepto, 0, v_monto, 3);
-    ELSIF v_es_cliente AND v_tipo_nota = 'DEBITO' THEN
-      INSERT INTO public.movimiento_contable (
-        id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-      ) VALUES
-        (gen_random_uuid(), v_id_asiento, v_cta_debe, v_concepto, v_monto, 0, 1),
-        (gen_random_uuid(), v_id_asiento, v_cta_haber, v_concepto, 0, v_subtotal, 2);
-      IF v_iva > 0 AND v_cta_aux IS NOT NULL THEN
-        INSERT INTO public.movimiento_contable (
-          id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-        ) VALUES
-          (gen_random_uuid(), v_id_asiento, v_cta_aux, v_concepto, 0, v_iva, 3);
-      ELSIF v_iva > 0 THEN
-        UPDATE public.movimiento_contable SET haber = v_monto
-        WHERE id_asiento_contable = v_id_asiento AND orden = 2;
-      END IF;
-    ELSIF (NOT v_es_cliente) AND v_tipo_nota = 'CREDITO' THEN
-      INSERT INTO public.movimiento_contable (
-        id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-      ) VALUES
-        (gen_random_uuid(), v_id_asiento, v_cta_debe, v_concepto, v_monto, 0, 1),
-        (gen_random_uuid(), v_id_asiento, v_cta_haber, v_concepto, 0, v_subtotal, 2);
-      IF v_iva > 0 AND v_cta_aux IS NOT NULL THEN
-        INSERT INTO public.movimiento_contable (
-          id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-        ) VALUES
-          (gen_random_uuid(), v_id_asiento, v_cta_aux, v_concepto, 0, v_iva, 3);
-      ELSIF v_iva > 0 THEN
-        UPDATE public.movimiento_contable SET haber = v_monto
-        WHERE id_asiento_contable = v_id_asiento AND orden = 2;
-      END IF;
-    ELSE
-      -- ND proveedor
-      INSERT INTO public.movimiento_contable (
-        id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-      ) VALUES
-        (gen_random_uuid(), v_id_asiento, v_cta_debe, v_concepto, v_subtotal, 0, 1);
-      IF v_iva > 0 AND v_cta_haber IS NOT NULL THEN
-        INSERT INTO public.movimiento_contable (
-          id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-        ) VALUES
-          (gen_random_uuid(), v_id_asiento, v_cta_haber, v_concepto, v_iva, 0, 2);
-      ELSIF v_iva > 0 THEN
-        UPDATE public.movimiento_contable SET debe = v_monto
-        WHERE id_asiento_contable = v_id_asiento AND orden = 1;
-      END IF;
-      INSERT INTO public.movimiento_contable (
-        id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-      ) VALUES
-        (gen_random_uuid(), v_id_asiento, v_cta_aux, v_concepto, 0, v_monto, 3);
-    END IF;
-
-    UPDATE public.nota_credito
-       SET id_asiento_contable = v_id_asiento, updated_at = now()
-     WHERE id_nota_credito = p_id_documento;
-
-  ELSIF p_tipo_documento = 'DONACION' THEN
-    SELECT id_asiento_contable, fecha, monto, COALESCE(concepto, 'Donación'), estado
-      INTO v_asiento_prev, v_fecha, v_monto, v_concepto, v_ref
-    FROM public.donacion
-    WHERE id_donacion = p_id_documento AND id_empresa = p_id_empresa;
-    IF v_fecha IS NULL THEN RAISE EXCEPTION 'Donación no encontrada'; END IF;
-    IF v_asiento_prev IS NOT NULL THEN
-      RETURN jsonb_build_object('id_asiento_contable', v_asiento_prev, 'omitido', true);
-    END IF;
-    IF v_ref IS DISTINCT FROM 'VALIDADA' THEN
-      RAISE EXCEPTION 'Solo se contabilizan donaciones VALIDADA';
-    END IF;
-    SELECT id_cuenta_contable INTO v_cta_debe
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_CLIENTE'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    SELECT id_cuenta_contable INTO v_cta_haber
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'DONACION'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    IF v_cta_debe IS NULL OR v_cta_haber IS NULL THEN
-      RAISE EXCEPTION 'Configure cuentas TERCERO_CLIENTE y DONACION';
-    END IF;
-    v_tabla := 'donacion';
-    v_ref := NULL;
-
-  ELSIF p_tipo_documento IN ('PRESTAMO', 'PRESTAMO_CANCELAR') THEN
-    SELECT id_asiento_contable, fecha_inicio, capital, tipo, numero, estado
-      INTO v_asiento_prev, v_fecha, v_monto, v_prestamo_tipo, v_ref, v_concepto
-    FROM public.prestamo
-    WHERE id_prestamo = p_id_documento AND id_empresa = p_id_empresa;
-    IF v_fecha IS NULL THEN RAISE EXCEPTION 'Préstamo no encontrado'; END IF;
-
-    IF p_tipo_documento = 'PRESTAMO' THEN
-      IF v_asiento_prev IS NOT NULL THEN
-        RETURN jsonb_build_object('id_asiento_contable', v_asiento_prev, 'omitido', true);
-      END IF;
-      SELECT id_cuenta_contable INTO v_cta_debe
-      FROM public.cuenta_contable_defecto
-      WHERE id_empresa = p_id_empresa AND tipo_operacion = 'PRESTAMO_CAPITAL'
-        AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      SELECT id_cuenta_contable INTO v_cta_haber
-      FROM public.cuenta_contable_defecto
-      WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TRANSITORIA_BANCARIA'
-        AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      IF v_prestamo_tipo = 'RECIBIDO' THEN
-        -- debe banco, haber capital
-        v_cta_aux := v_cta_debe;
-        v_cta_debe := v_cta_haber;
-        v_cta_haber := v_cta_aux;
-      END IF;
-      v_concepto := 'Préstamo ' || COALESCE(v_ref, '');
-    ELSE
-      -- cancelación: asiento inverso al original (si hay asiento previo)
-      IF v_asiento_prev IS NULL THEN
-        RAISE EXCEPTION 'Préstamo sin asiento previo; no se puede invertir';
-      END IF;
-      -- crear inverso: swap de cuentas según tipo
-      SELECT id_cuenta_contable INTO v_cta_debe
-      FROM public.cuenta_contable_defecto
-      WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TRANSITORIA_BANCARIA'
-        AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      SELECT id_cuenta_contable INTO v_cta_haber
-      FROM public.cuenta_contable_defecto
-      WHERE id_empresa = p_id_empresa AND tipo_operacion = 'PRESTAMO_CAPITAL'
-        AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-      IF v_prestamo_tipo = 'RECIBIDO' THEN
-        v_cta_aux := v_cta_debe;
-        v_cta_debe := v_cta_haber;
-        v_cta_haber := v_cta_aux;
-      END IF;
-      v_concepto := 'Cancelación préstamo ' || COALESCE(v_ref, '');
-      v_fecha := CURRENT_DATE;
-      -- no reutilizar id_asiento; se crea uno nuevo
-      v_asiento_prev := NULL;
-    END IF;
-    IF v_cta_debe IS NULL OR v_cta_haber IS NULL THEN
-      RAISE EXCEPTION 'Configure cuentas PRESTAMO_CAPITAL y TRANSITORIA_BANCARIA';
-    END IF;
-    v_tabla := 'prestamo';
-
-  ELSIF p_tipo_documento = 'NOMINA' THEN
-    SELECT id_asiento_contable, COALESCE(fecha_pago, CURRENT_DATE), monto_neto,
-           'Nómina ' || periodo, estado
-      INTO v_asiento_prev, v_fecha, v_monto, v_concepto, v_ref
-    FROM public.nomina_salario
-    WHERE id_nomina = p_id_documento AND id_empresa = p_id_empresa;
-    IF v_fecha IS NULL THEN RAISE EXCEPTION 'Nómina no encontrada'; END IF;
-    IF v_asiento_prev IS NOT NULL THEN
-      RETURN jsonb_build_object('id_asiento_contable', v_asiento_prev, 'omitido', true);
-    END IF;
-    IF v_ref IS DISTINCT FROM 'VALIDADA' THEN
-      RAISE EXCEPTION 'Solo se contabilizan nóminas VALIDADA';
-    END IF;
-    SELECT id_cuenta_contable INTO v_cta_debe
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'NOMINA_GASTO'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    SELECT id_cuenta_contable INTO v_cta_haber
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TERCERO_USUARIO'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    IF v_cta_debe IS NULL OR v_cta_haber IS NULL THEN
-      RAISE EXCEPTION 'Configure cuentas NOMINA_GASTO y TERCERO_USUARIO';
-    END IF;
-    v_tabla := 'nomina_salario';
-
-  ELSIF p_tipo_documento = 'PAGO_VARIO' THEN
-    SELECT id_asiento_contable, fecha, monto, tipo, COALESCE(concepto, 'Pago vario ' || numero), estado
-      INTO v_asiento_prev, v_fecha, v_monto, v_pago_tipo, v_concepto, v_ref
-    FROM public.pago_vario
-    WHERE id_pago_vario = p_id_documento AND id_empresa = p_id_empresa;
-    IF v_fecha IS NULL THEN RAISE EXCEPTION 'Pago vario no encontrado'; END IF;
-    IF v_asiento_prev IS NOT NULL THEN
-      RETURN jsonb_build_object('id_asiento_contable', v_asiento_prev, 'omitido', true);
-    END IF;
-    IF v_ref IS DISTINCT FROM 'VALIDADA' THEN
-      RAISE EXCEPTION 'Solo se contabilizan pagos varios VALIDADA';
-    END IF;
-    SELECT id_cuenta_contable INTO v_cta_debe
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'TRANSITORIA_BANCARIA'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    SELECT id_cuenta_contable INTO v_cta_haber
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'FONDOS_SIN_ASIGNAR'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    IF v_pago_tipo = 'EGRESO' THEN
-      v_cta_aux := v_cta_debe;
-      v_cta_debe := v_cta_haber;
-      v_cta_haber := v_cta_aux;
-    END IF;
-    IF v_cta_debe IS NULL OR v_cta_haber IS NULL THEN
-      RAISE EXCEPTION 'Configure cuentas TRANSITORIA_BANCARIA y FONDOS_SIN_ASIGNAR';
-    END IF;
-    v_tabla := 'pago_vario';
-
-  ELSIF p_tipo_documento = 'IMPUESTO' THEN
-    SELECT id_asiento_contable,
-           make_date(split_part(periodo, '-', 1)::int, split_part(periodo, '-', 2)::int, 1),
-           monto, 'Impuesto ' || codigo || ' ' || periodo, estado
-      INTO v_asiento_prev, v_fecha, v_monto, v_concepto, v_ref
-    FROM public.impuesto_especial
-    WHERE id_impuesto_especial = p_id_documento AND id_empresa = p_id_empresa;
-    IF v_fecha IS NULL THEN RAISE EXCEPTION 'Impuesto especial no encontrado'; END IF;
-    IF v_asiento_prev IS NOT NULL THEN
-      RETURN jsonb_build_object('id_asiento_contable', v_asiento_prev, 'omitido', true);
-    END IF;
-    IF v_ref IS DISTINCT FROM 'VALIDADA' THEN
-      RAISE EXCEPTION 'Solo se contabilizan impuestos VALIDADA';
-    END IF;
-    SELECT id_cuenta_contable INTO v_cta_debe
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'IMPUESTO_ESPECIAL'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    SELECT id_cuenta_contable INTO v_cta_haber
-    FROM public.cuenta_contable_defecto
-    WHERE id_empresa = p_id_empresa AND tipo_operacion = 'IVA_PAGO'
-      AND estado = true AND id_cuenta_contable IS NOT NULL LIMIT 1;
-    IF v_cta_debe IS NULL OR v_cta_haber IS NULL THEN
-      RAISE EXCEPTION 'Configure cuentas IMPUESTO_ESPECIAL e IVA_PAGO';
-    END IF;
-    v_tabla := 'impuesto_especial';
-
-  ELSE
-    RAISE EXCEPTION 'tipo_documento no soportado: %', p_tipo_documento;
-  END IF;
-
-  -- Crear asiento simple (2 líneas) para tipos que no son NOTA
-  IF p_tipo_documento <> 'NOTA' THEN
-    IF COALESCE(v_monto, 0) <= 0 THEN
-      RAISE EXCEPTION 'Monto inválido';
-    END IF;
-    v_anio := EXTRACT(YEAR FROM v_fecha)::int;
-    SELECT COUNT(*)::int INTO v_cnt
-    FROM public.asiento_contable
-    WHERE id_empresa = p_id_empresa AND EXTRACT(YEAR FROM fecha_asiento) = v_anio;
-    v_numero := 'OD-' || v_anio::text || '-' || lpad((v_cnt + 1)::text, 6, '0');
-    v_id_asiento := gen_random_uuid();
-
-    INSERT INTO public.asiento_contable (
-      id_asiento_contable, id_empresa, id_diario_contable, numero_asiento,
-      fecha_asiento, concepto, referencia, total_debe, total_haber, estado
-    ) VALUES (
-      v_id_asiento, p_id_empresa, v_id_diario, v_numero,
-      v_fecha, v_concepto, COALESCE(v_ref, ''), v_monto, v_monto, 'APROBADO'
-    );
-    INSERT INTO public.movimiento_contable (
-      id_movimiento_contable, id_asiento_contable, id_cuenta_contable, concepto, debe, haber, orden
-    ) VALUES
-      (gen_random_uuid(), v_id_asiento, v_cta_debe, v_concepto, v_monto, 0, 1),
-      (gen_random_uuid(), v_id_asiento, v_cta_haber, v_concepto, 0, v_monto, 2);
-
-    IF v_tabla = 'donacion' THEN
-      UPDATE public.donacion SET id_asiento_contable = v_id_asiento, updated_at = now()
-       WHERE id_donacion = p_id_documento;
-    ELSIF v_tabla = 'prestamo' THEN
-      UPDATE public.prestamo SET id_asiento_contable = v_id_asiento, updated_at = now()
-       WHERE id_prestamo = p_id_documento;
-    ELSIF v_tabla = 'nomina_salario' THEN
-      UPDATE public.nomina_salario SET id_asiento_contable = v_id_asiento, updated_at = now()
-       WHERE id_nomina = p_id_documento;
-    ELSIF v_tabla = 'pago_vario' THEN
-      UPDATE public.pago_vario SET id_asiento_contable = v_id_asiento, updated_at = now()
-       WHERE id_pago_vario = p_id_documento;
-    ELSIF v_tabla = 'impuesto_especial' THEN
-      UPDATE public.impuesto_especial SET id_asiento_contable = v_id_asiento, updated_at = now()
-       WHERE id_impuesto_especial = p_id_documento;
-    END IF;
-  END IF;
-
-  RETURN jsonb_build_object(
-    'id_asiento_contable', v_id_asiento,
-    'numero_asiento', v_numero,
-    'tipo_documento', p_tipo_documento,
-    'id_documento', p_id_documento
-  );
+  v_id:=public.sp_contab_crear_asiento(p_id_empresa,public.fn_contab_diario(p_id_empresa,'OD'),v_fecha,v_concepto,v_ref,
+    v_lineas,'APROBADO',NULL,p_tipo_documento,p_id_documento);
+  EXECUTE format('UPDATE public.%I SET id_asiento_contable=$1,updated_at=now() WHERE id_empresa=$2 AND %I=$3',v_tabla,v_pk)
+    USING v_id,p_id_empresa,p_id_documento;
+  RETURN jsonb_build_object('id_asiento_contable',v_id,'omitido',false);
 END;
 $$;
 

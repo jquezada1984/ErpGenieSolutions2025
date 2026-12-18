@@ -1,8 +1,8 @@
-from datetime import datetime
 from typing import Dict, Any
 from marshmallow import ValidationError
 from sqlalchemy import text
 from utils.db import db
+from sqlalchemy.exc import DBAPIError
 from models.periodo_contable import PeriodoContable
 from schemas.periodo_contable_schema import PeriodoContableCrearSchema, PeriodoContableOutSchema
 
@@ -25,11 +25,14 @@ def crear_periodo_contable(id_empresa: str, payload: Dict[str, Any]) -> Dict[str
     anio = data.get('anio') or data['fecha_inicio'].year
     mes = data.get('mes') or data['fecha_inicio'].month
 
+    db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
     exists = PeriodoContable.query.filter_by(id_empresa=id_empresa, anio=anio, mes=mes).first()
     if exists:
+        db.session.rollback()
         raise ValidationError({'mes': ['Ya existe un periodo para ese año y mes']})
 
     if _periodo_solapa(id_empresa, data['fecha_inicio'], data['fecha_fin']):
+        db.session.rollback()
         raise ValidationError({'fecha_inicio': ['El rango de fechas se solapa con otro periodo']})
 
     row = PeriodoContable(
@@ -47,31 +50,18 @@ def crear_periodo_contable(id_empresa: str, payload: Dict[str, Any]) -> Dict[str
 
 
 def cerrar_periodo_contable(id_empresa: str, id_periodo: str, id_usuario: str | None) -> Dict[str, Any]:
-    row = PeriodoContable.query.filter_by(
-        id_periodo_contable=id_periodo,
-        id_empresa=id_empresa,
-    ).first()
-    if not row:
-        raise ValidationError({'id': ['Periodo no encontrado']})
-    if row.estado != 'ABIERTO':
-        raise ValidationError({'estado': ['Solo se pueden cerrar periodos ABIERTO']})
-
-    borradores = db.session.execute(
-        text(
-            """SELECT COUNT(*) FROM asiento_contable
-               WHERE id_empresa = :emp
-                 AND estado = 'BORRADOR'
-                 AND fecha_asiento >= :ini
-                 AND fecha_asiento <= :fin"""
-        ),
-        {'emp': id_empresa, 'ini': row.fecha_inicio, 'fin': row.fecha_fin},
-    ).scalar()
-    if borradores and int(borradores) > 0:
-        raise ValidationError({'estado': ['Existen asientos en BORRADOR en el rango del periodo']})
-
-    row.estado = 'CERRADO'
-    row.fecha_cierre = datetime.utcnow()
-    row.id_usuario_cierre = id_usuario
-    row.updated_at = datetime.utcnow()
-    db.session.commit()
+    try:
+        db.session.execute(text("""SELECT public.sp_contab_cerrar_periodo(
+            CAST(:e AS uuid),CAST(:p AS uuid),CAST(:u AS uuid))"""),
+            {'e': id_empresa, 'p': id_periodo, 'u': id_usuario})
+        db.session.commit()
+    except DBAPIError as exc:
+        db.session.rollback()
+        if getattr(exc.orig, 'pgcode', None) == 'P0001':
+            raise ValidationError({'estado': [exc.orig.diag.message_primary]}) from exc
+        raise
+    except Exception:
+        db.session.rollback()
+        raise
+    row = PeriodoContable.query.filter_by(id_periodo_contable=id_periodo,id_empresa=id_empresa).first()
     return PeriodoContableOutSchema().dump(row)
