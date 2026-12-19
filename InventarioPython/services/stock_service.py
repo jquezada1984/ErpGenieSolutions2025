@@ -151,22 +151,6 @@ def completar_cambio_masivo(
             "p_user_id": _uid(user_id),
         }
     )
-    try:
-        from services.rabbit_publisher import publish_ajuste_inventario
-
-        movs = (data or {}).get("movimientos") or []
-        if movs:
-            publish_ajuste_inventario(
-                id_empresa=id_empresa,
-                id_origen=id_cambio,
-                movimientos=movs,
-                modulo_origen="CAMBIO_MASIVO_STOCK",
-                id_cambio_masivo_stock=id_cambio,
-            )
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).exception("Rabbit cambio masivo: %s", exc)
     return {"success": True, "data": data}
 
 
@@ -182,22 +166,6 @@ def cerrar_inventario(
             "p_user_id": _uid(user_id),
         }
     )
-    try:
-        from services.rabbit_publisher import publish_ajuste_inventario
-
-        movs = (data or {}).get("movimientos") or []
-        if movs:
-            publish_ajuste_inventario(
-                id_empresa=id_empresa,
-                id_origen=id_inventario,
-                movimientos=movs,
-                modulo_origen="AJUSTE_STOCK",
-                id_inventario=id_inventario,
-            )
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).exception("Rabbit cierre inventario: %s", exc)
     return {"success": True, "data": data}
 
 

@@ -3,15 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from utils.db import db
-from services.rabbit_publisher import (
-    publish_nota_creada,
-    publish_donacion_validada,
-    publish_prestamo_registrado,
-    publish_prestamo_cancelado,
-    publish_nomina_validada,
-    publish_pago_vario_validado,
-    publish_impuesto_validado,
-)
+from services.rabbit_publisher import encolar_evento_contable
 
 
 pendientes_bp = Blueprint('fin_pendientes_bp', __name__)
@@ -30,8 +22,12 @@ def _json():
     return request.get_json(silent=True) or {}
 
 
-def _ejecutar(sql: str, params: dict):
+def _ejecutar(sql: str, params: dict, on_ok=None):
+    if on_ok:
+        db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': params['e']})
     row = db.session.execute(text(sql), params).mappings().first()
+    if on_ok and row:
+        on_ok(dict(row))  # outbox en la MISMA transacción; si falla, no hay commit
     db.session.commit()
     if not row:
         return None
@@ -44,12 +40,7 @@ def _responder(sql: str, params: dict, code=201, on_ok=None):
     if not _empresa():
         return jsonify({'success': False, 'error': 'Falta X-Company-Id'}), 400
     try:
-        data = _ejecutar(sql, params)
-        if on_ok and data:
-            try:
-                on_ok(data)
-            except Exception:
-                pass
+        data = _ejecutar(sql, params, on_ok)
         return jsonify({'success': True, 'data': data}), code
     except SQLAlchemyError as exc:
         db.session.rollback()
@@ -87,7 +78,7 @@ def validar_donacion(id_row):
     emp = _empresa()
 
     def _pub(data):
-        publish_donacion_validada(emp, _id_de(data) or id_row)
+        encolar_evento_contable('financiero.donacion.validada', emp, _id_de(data) or id_row)
 
     return _responder(
         'SELECT fn_fin_donacion_validar(:e, :id) AS id',
@@ -129,7 +120,7 @@ def crear_prestamo():
     emp = _empresa()
 
     def _pub(data):
-        publish_prestamo_registrado(emp, _id_de(data))
+        encolar_evento_contable('financiero.prestamo.registrado', emp, _id_de(data))
 
     return _responder(
         'SELECT fn_fin_prestamo_crear(:e, :tipo, :t, :c, :tasa, :plazo, :f, :u) AS id',
@@ -152,7 +143,7 @@ def cancelar_prestamo(id_row):
     emp = _empresa()
 
     def _pub(data):
-        publish_prestamo_cancelado(emp, _id_de(data) or id_row)
+        encolar_evento_contable('financiero.prestamo.cancelado', emp, _id_de(data) or id_row)
 
     return _responder(
         'SELECT fn_fin_prestamo_cancelar(:e, :id) AS id',
@@ -183,7 +174,7 @@ def validar_nomina(id_row):
     emp = _empresa()
 
     def _pub(data):
-        publish_nomina_validada(emp, _id_de(data) or id_row)
+        encolar_evento_contable('financiero.nomina.validada', emp, _id_de(data) or id_row)
 
     return _responder(
         'SELECT fn_fin_nomina_validar(:e, :id) AS id',
@@ -215,7 +206,7 @@ def validar_pago_vario(id_row):
     emp = _empresa()
 
     def _pub(data):
-        publish_pago_vario_validado(emp, _id_de(data) or id_row)
+        encolar_evento_contable('financiero.pago_vario.validado', emp, _id_de(data) or id_row)
 
     return _responder(
         'SELECT fn_fin_pago_vario_validar(:e, :id) AS id',
@@ -231,7 +222,7 @@ def crear_nota():
     emp = _empresa()
 
     def _pub(data):
-        publish_nota_creada(emp, _id_de(data))
+        encolar_evento_contable('financiero.nota.creada', emp, _id_de(data))
 
     return _responder(
         'SELECT fn_fin_nota_crear(:e, :tipo, :fac, :f, :motivo, :total, :u) AS id',
@@ -254,7 +245,7 @@ def crear_impuesto():
     emp = _empresa()
 
     def _pub(data):
-        publish_impuesto_validado(emp, _id_de(data))
+        encolar_evento_contable('financiero.impuesto.validado', emp, _id_de(data))
 
     return _responder(
         'SELECT fn_fin_impuesto_crear(:e, :cod, :p, :base, :tasa, :u) AS id',

@@ -12,7 +12,7 @@ from utils.db import db
 from models.pago import Pago
 from models.pago_factura import PagoFactura
 from schemas.pago_schema import CrearPagoSchema
-from services.rabbit_publisher import publish_pago_registrado
+from services.rabbit_publisher import encolar_evento_contable
 
 TIPO_COBRO = 'COBRO'
 TIPO_PAGO_PROVEEDOR = 'PAGO_PROVEEDOR'
@@ -333,14 +333,12 @@ def validar_pago(id_empresa: str, id_pago: str, es_cobro: bool = True) -> dict:
     _crear_movimiento_banco(pago, es_cobro)
     pago.estado = 'VALIDADA'
     pago.updated_at = datetime.utcnow()
-    db.session.commit()
-    publish_pago_registrado(
-        id_empresa,
-        pago.id_pago,
-        str(pago.fecha_pago),
-        'cobro' if es_cobro else 'pago_proveedor',
-        pago.numero_pago,
-    )
+    try:
+        encolar_evento_contable('financiero.pago.registrado', id_empresa, pago.id_pago)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     return _pago_out(pago)
 
 

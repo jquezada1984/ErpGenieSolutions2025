@@ -1,0 +1,51 @@
+name: Contabilidad fases 3-5
+on:
+  push:
+    branches: [Contabilidad_john]
+  pull_request:
+    branches: [Contabilidad_john]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integracion:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: korvena_test
+          POSTGRES_PASSWORD: synthetic-test
+          POSTGRES_DB: korvena_contab_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U korvena_test -d korvena_contab_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        env:
+          RABBITMQ_DEFAULT_USER: korvena_test
+          RABBITMQ_DEFAULT_PASS: synthetic-test
+          RABBITMQ_DEFAULT_VHOST: korvena_test
+        ports: ['5672:5672']
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r ContabilidadPython/requirements.txt pika==1.3.2 requests==2.32.3 pytest pytest-mock
+      - name: Integración PostgreSQL sintética (14–19)
+        run: python ContabilidadNestJs/tests/integracion_fases345.py
+        env:
+          KORVENA_TEST_DSN: postgresql://korvena_test:synthetic-test@127.0.0.1:5432/korvena_contab_test
+      - name: Política de dead lettering confirmado
+        run: |
+          docker exec ${{ job.services.rabbitmq.id }} rabbitmqctl set_policy -p korvena_test contab-retry '^korvena\.test\..*\.retry\.' '{"dead-letter-strategy":"at-least-once","overflow":"reject-publish"}' --apply-to quorum_queues
+      - name: Worker y RabbitMQ real
+        working-directory: ContabilidadWorker
+        run: python -m pytest tests -q
+        env:
+          KORVENA_RABBIT_TEST_URL: amqp://korvena_test:synthetic-test@127.0.0.1:5672/korvena_test

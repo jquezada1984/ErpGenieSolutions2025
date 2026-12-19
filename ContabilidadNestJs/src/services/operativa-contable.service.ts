@@ -93,33 +93,21 @@ export class OperativaContableService {
     fecha_desde: string,
     fecha_hasta: string,
   ): Promise<LibroMayorRow[]> {
+    await this.dataSource.query('SELECT public.fn_contab_validar_rango($1::date,$2::date)', [fecha_desde, fecha_hasta]);
     const raw = await this.dataSource.query(
-      `SELECT
-         a.id_asiento_contable AS asiento_id,
-         a.numero_asiento AS numero,
-         d.codigo AS codigo_diario,
-         a.fecha_asiento AS fecha,
-         a.referencia,
-         COALESCE(m.concepto, a.concepto) AS concepto,
-         m.debe,
-         m.haber,
-         SUM(
-           CASE
-             WHEN c.tipo_cuenta IN ('ACTIVO', 'GASTO', 'COSTO') THEN m.debe - m.haber
-             ELSE m.haber - m.debe
-           END
-         ) OVER (ORDER BY a.fecha_asiento, a.numero_asiento, m.orden) AS saldo_acum
-       FROM movimiento_contable m
-       INNER JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
-       INNER JOIN cuenta_contable c ON c.id_cuenta_contable = m.id_cuenta_contable
-       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable AND d.id_empresa = a.id_empresa
-       INNER JOIN plan_contable p ON p.id_plan_contable = c.id_plan_contable AND p.id_empresa IN ($1, 'a0000000-0000-4000-8000-000000000001'::uuid)
-       WHERE m.id_cuenta_contable = $2
-         AND a.id_empresa = $1
-         AND a.estado IN ('APROBADO', 'REVERSED')
-         AND a.fecha_asiento >= $3
-         AND a.fecha_asiento <= $4
-       ORDER BY a.fecha_asiento ASC, a.numero_asiento ASC, m.orden ASC`,
+      `WITH base AS (
+         SELECT a.id_asiento_contable AS asiento_id,a.numero_asiento AS numero,d.codigo AS codigo_diario,
+           a.fecha_asiento AS fecha,a.referencia,COALESCE(m.concepto,a.concepto) AS concepto,
+           m.debe,m.haber,m.orden,m.id_movimiento_contable,
+           SUM(CASE WHEN c.tipo_cuenta IN ('ACTIVO','GASTO','COSTO') THEN m.debe-m.haber ELSE m.haber-m.debe END)
+             OVER (ORDER BY a.fecha_asiento,a.numero_asiento,m.orden,m.id_movimiento_contable ROWS UNBOUNDED PRECEDING) AS saldo_acum
+         FROM movimiento_contable m JOIN asiento_contable a USING(id_asiento_contable)
+         JOIN cuenta_contable c USING(id_cuenta_contable)
+         LEFT JOIN diario_contable d ON d.id_diario_contable=a.id_diario_contable AND d.id_empresa=a.id_empresa
+         JOIN plan_contable p ON p.id_plan_contable=c.id_plan_contable AND p.id_empresa IN ($1,'a0000000-0000-4000-8000-000000000001'::uuid)
+         WHERE m.id_cuenta_contable=$2 AND a.id_empresa=$1 AND a.estado IN ('APROBADO','REVERSED') AND a.fecha_asiento<=$4
+       )
+       SELECT * FROM base WHERE fecha >= $3 ORDER BY fecha,numero,orden,id_movimiento_contable`,
       [id_empresa, id_cuenta, fecha_desde, fecha_hasta],
     );
     return raw.map((r: Record<string, unknown>) => this.mapLibroMayorRow(r));

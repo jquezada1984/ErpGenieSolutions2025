@@ -243,7 +243,7 @@ def _procesar_factura(id_empresa: str, id_factura: str, es_cliente: bool) -> Dic
         raise
 
 
-def _procesar_factura_en_transaccion(id_empresa: str, id_factura: str, es_cliente: bool) -> Dict[str, Any]:
+def _procesar_factura_en_transaccion(id_empresa: str, id_factura: str, es_cliente: bool, *, confirmar: bool = True) -> Dict[str, Any]:
     rol = 't.cliente = true' if es_cliente else 't.proveedor = true'
     etiqueta = 'cliente' if es_cliente else 'proveedor'
     fac = db.session.execute(
@@ -298,7 +298,7 @@ def _procesar_factura_en_transaccion(id_empresa: str, id_factura: str, es_client
     db.session.flush()
 
     diario = 'VT' if es_cliente else 'AC'
-    resultado = _registro_facturas(id_empresa, es_cliente, fecha_str, fecha_str, diario, id_factura=id_factura)
+    resultado = _registro_facturas(id_empresa, es_cliente, fecha_str, fecha_str, diario, id_factura=id_factura, confirmar=confirmar)
     return {
         'id_factura': id_factura,
         'numero_factura': fac.get('numero_factura'),
@@ -310,7 +310,7 @@ def _procesar_factura_en_transaccion(id_empresa: str, id_factura: str, es_client
 def procesar_ajuste_inventario(
     id_empresa: str,
     id_origen: str,
-    modulo_origen: Optional[str] = None,
+    modulo_origen: Optional[str] = None, *, confirmar: bool = True,
 ) -> Dict[str, Any]:
     """Asiento diario INV para AJUSTE_* sin id_asiento (vía SP)."""
     if not id_origen:
@@ -324,7 +324,8 @@ def procesar_ajuste_inventario(
             ),
             {'e': id_empresa, 'o': id_origen, 'm': modulo_origen},
         ).fetchone()
-        db.session.commit()
+        if confirmar:
+            db.session.commit()
     except Exception as exc:
         db.session.rollback()
         raise ValidationError({'ajuste_inventario': [str(exc)]}) from exc
@@ -341,7 +342,7 @@ def procesar_ajuste_inventario(
     return {'asientos_creados': 0, 'raw': val}
 
 
-def procesar_pago(id_empresa: str, id_pago: str) -> Dict[str, Any]:
+def procesar_pago(id_empresa: str, id_pago: str, *, confirmar: bool = True) -> Dict[str, Any]:
     """El movimiento, asiento y vínculo del pago se registran en una sola transacción."""
     try:
         pago = db.session.execute(text("""SELECT numero_pago,fecha_pago FROM pago
@@ -349,7 +350,7 @@ def procesar_pago(id_empresa: str, id_pago: str) -> Dict[str, Any]:
             {'e': id_empresa, 'p': id_pago}).mappings().first()
         if not pago:
             raise ValidationError({'id_pago': ['Pago no encontrado']})
-        resultado = _registro_banco(id_empresa, pago['fecha_pago'], pago['fecha_pago'], id_pago=id_pago)
+        resultado = _registro_banco(id_empresa, pago['fecha_pago'], pago['fecha_pago'], id_pago=id_pago, confirmar=confirmar)
         return {'id_pago': id_pago, 'numero_pago': pago['numero_pago'], **resultado}
     except Exception:
         db.session.rollback()
@@ -362,7 +363,7 @@ def _registro_facturas(
     desde: str,
     hasta: str,
     codigo_diario: str,
-    id_factura: Optional[str] = None,
+    id_factura: Optional[str] = None, *, confirmar: bool = True,
 ) -> Dict[str, Any]:
     try:
         resultado = db.session.execute(
@@ -372,7 +373,8 @@ def _registro_facturas(
             {'e': id_empresa, 'cliente': es_cliente, 'desde': desde,
              'hasta': hasta, 'diario': codigo_diario, 'factura': id_factura},
         ).scalar_one()
-        db.session.commit()
+        if confirmar:
+            db.session.commit()
         return {'asientos_creados': int(resultado)}
     except DBAPIError as exc:
         db.session.rollback()
@@ -385,13 +387,14 @@ def _registro_facturas(
 
 
 def _registro_banco(
-    id_empresa: str, desde: str, hasta: str, id_pago: Optional[str] = None,
+    id_empresa: str, desde: str, hasta: str, id_pago: Optional[str] = None, *, confirmar: bool = True,
 ) -> Dict[str, Any]:
     try:
         resultado = db.session.execute(text("""SELECT public.sp_contab_registrar_banco(
             CAST(:e AS uuid),CAST(:d AS date),CAST(:h AS date),CAST(:p AS uuid))"""),
             {'e': id_empresa, 'd': desde, 'h': hasta, 'p': id_pago}).scalar_one()
-        db.session.commit()
+        if confirmar:
+            db.session.commit()
         return resultado
     except DBAPIError as exc:
         db.session.rollback()

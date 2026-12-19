@@ -33,6 +33,9 @@ const unwrap = (res) => {
 export const crearPeriodoContable = async (payload) =>
   unwrap(await apiClient.post('/periodos-contables', payload));
 
+export const preflightCierre = async (id) =>
+  unwrap(await apiClient.get(`/periodos-contables/${encodeURIComponent(id)}/preflight`));
+
 export const cerrarPeriodoContable = async (id) =>
   unwrap(await apiClient.patch(`/periodos-contables/${id}/cerrar`));
 

@@ -14,7 +14,7 @@ export class ReporteContableService {
     fechaHasta: string,
   ): Promise<BalanceComprobacionRow[]> {
     const raw = await this.dataSource.query(
-      'SELECT * FROM balance_comprobacion($1::uuid, $2::date, $3::date)',
+      'SELECT * FROM balance_comprobacion_detallado($1::uuid, $2::date, $3::date)',
       [id_empresa, fechaDesde, fechaHasta],
     );
     return raw.map((r: Record<string, unknown>) => ({
@@ -26,6 +26,8 @@ export class ReporteContableService {
       total_debe: Number(r.total_debe),
       total_haber: Number(r.total_haber),
       saldo: Number(r.saldo),
+      saldo_inicial: String(r.saldo_inicial),
+      saldo_final: String(r.saldo_final),
     }));
   }
 

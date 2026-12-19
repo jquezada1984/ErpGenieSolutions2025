@@ -1,5 +1,7 @@
 # Arquitectura RabbitMQ y Workers
 
+> **Actualización fases 3–5:** para contabilización, la arquitectura vigente es Outbox PostgreSQL → relay → RabbitMQ → Inbox/motor. Consulte [el manual actualizado](auditoria/FASES_3_4_5_CONTABILIDAD.md). Los ejemplos de publicación directa que siguen describen el contrato legado, no el procedimiento vigente.
+
 ## Objetivo
 
 Desacoplar operaciones lentas (contabilización, correo, generación de PDFs) de la respuesta HTTP al usuario.
@@ -8,7 +10,7 @@ Desacoplar operaciones lentas (contabilización, correo, generación de PDFs) de
 
 | Servicio | Compose | Función |
 |----------|---------|---------|
-| `rabbitmq` | `docker-compose.dev.yml` | AMQP 5672, Management UI http://localhost:15672 (erp/erp) |
+| `rabbitmq` | `docker-compose.dev.yml` | AMQP 5672, Management UI http://localhost:15672 (credenciales configuradas por entorno) |
 | `contabilidad-worker` | idem | Contabiliza facturas, pagos y ajustes de inventario (INV) |
 | `document-api` | :5010 | Genera PDF (ReportLab) |
 | `mail-worker` | idem | Consume `mail.send` → DocumentApi → SMTP |

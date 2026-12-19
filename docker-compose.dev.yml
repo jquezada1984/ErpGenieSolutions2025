@@ -9,7 +9,7 @@ services:
     env_file:
       - ./InicioNestJs/.env
     environment:
-      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres.xfeycgctysoumclptgoh:XeCWl8Dam9CNUS1m@aws-0-sa-east-1.pooler.supabase.com:5432/postgres}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=http://localhost:3002
       - FLASK_ENV=development
       - TZ=America/Guayaquil
@@ -126,7 +126,7 @@ services:
       - ./InicioNestJs/.env
     environment:
       - CONTABILIDAD_WORKER_TOKEN=${CONTABILIDAD_WORKER_TOKEN:?Define_CONTABILIDAD_WORKER_TOKEN_in_environment}
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=http://localhost:3002
       - FLASK_ENV=development
       - PORT=5002
@@ -170,12 +170,12 @@ services:
     env_file:
       - ./InicioNestJs/.env
     environment:
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=http://localhost:3002
       - FLASK_ENV=development
       - PORT=5001
       - TZ=America/Guayaquil
-      - RABBITMQ_URL=amqp://erp:erp@rabbitmq:5672/
+      - RABBITMQ_URL=${RABBITMQ_URL:?Define_RABBITMQ_URL_in_environment}
       - RABBITMQ_EXCHANGE=erp.events
     ports:
       - "5001:5001"
@@ -307,7 +307,7 @@ services:
     env_file:
       - ./InicioNestJs/.env
     environment:
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=http://localhost:3002
       - FLASK_ENV=development
       - PORT=3014
@@ -429,12 +429,14 @@ services:
     image: rabbitmq:3.13-management-alpine
     container_name: erp-rabbitmq-dev
     environment:
-      - RABBITMQ_DEFAULT_USER=erp
-      - RABBITMQ_DEFAULT_PASS=erp
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_DEFAULT_USER:-erp}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_DEFAULT_PASS:?Define_RABBITMQ_DEFAULT_PASS}
       - TZ=America/Guayaquil
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_dev_data:/var/lib/rabbitmq
     networks:
       - erp-network
     healthcheck:
@@ -453,7 +455,7 @@ services:
     container_name: erp-contabilidad-worker-dev
     environment:
       - CONTABILIDAD_WORKER_TOKEN=${CONTABILIDAD_WORKER_TOKEN:?Define_CONTABILIDAD_WORKER_TOKEN_in_environment}
-      - RABBITMQ_URL=amqp://erp:erp@rabbitmq:5672/
+      - RABBITMQ_URL=${RABBITMQ_URL:?Define_RABBITMQ_URL_in_environment}
       - RABBITMQ_EXCHANGE=erp.events
       - RABBITMQ_QUEUE=erp.accounting
       - RABBITMQ_ROUTING_KEY=financiero.#
@@ -470,6 +472,26 @@ services:
       contabilidad-python-service:
         condition: service_started
     command: ["python", "worker.py"]
+
+  contabilidad-outbox:
+    build:
+      context: ./ContabilidadWorker
+      dockerfile: Dockerfile
+    environment:
+      - ACCOUNTING_OUTBOX_DATABASE_URL=${ACCOUNTING_OUTBOX_DATABASE_URL:?Define_ACCOUNTING_OUTBOX_DATABASE_URL}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Define_RABBITMQ_URL_in_environment}
+      - RABBITMQ_EXCHANGE=erp.events
+      - RABBITMQ_QUEUE=erp.accounting
+      - TZ=America/Guayaquil
+    volumes:
+      - ./ContabilidadWorker:/app
+    networks:
+      - erp-network
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    command: ["python", "outbox_relay.py"]
 
   document-api:
     build:
@@ -499,7 +521,7 @@ services:
     env_file:
       - ./InicioNestJs/.env
     environment:
-      - RABBITMQ_URL=amqp://erp:erp@rabbitmq:5672/
+      - RABBITMQ_URL=${RABBITMQ_URL:?Define_RABBITMQ_URL_in_environment}
       - RABBITMQ_EXCHANGE=erp.events
       - RABBITMQ_QUEUE=erp.mail
       - RABBITMQ_ROUTING_KEY=mail.#
@@ -539,6 +561,7 @@ services:
     command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 
 volumes:
+  rabbitmq_dev_data:
   python_dev_data:
   tercero_python_dev_data:
   contabilidad_python_dev_data:

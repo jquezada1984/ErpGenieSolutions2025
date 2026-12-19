@@ -37,6 +37,9 @@ module.exports = async function (fastify, opts) {
     }
   });
 
+  fastify.get('/periodos-contables/:id/preflight', (req, reply) =>
+    handle((r) => contabilidadPython.proxyGet(`/api/periodos-contables/${encodeURIComponent(r.params.id)}/preflight`, r), req, reply));
+
   fastify.patch('/periodos-contables/:id/cerrar', async (request, reply) => {
     return handle(
       (req) => contabilidadPython.cerrarPeriodoContable(req.params.id, req),

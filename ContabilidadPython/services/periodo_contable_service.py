@@ -65,3 +65,14 @@ def cerrar_periodo_contable(id_empresa: str, id_periodo: str, id_usuario: str | 
         raise
     row = PeriodoContable.query.filter_by(id_periodo_contable=id_periodo,id_empresa=id_empresa).first()
     return PeriodoContableOutSchema().dump(row)
+
+
+def preflight_cierre(id_empresa: str, id_periodo: str) -> Dict[str, Any]:
+    try:
+        return db.session.execute(text("""SELECT public.sp_contab_preflight_cierre(
+            CAST(:e AS uuid),CAST(:p AS uuid))"""), {'e': id_empresa, 'p': id_periodo}).scalar_one()
+    except DBAPIError as exc:
+        db.session.rollback()
+        if getattr(exc.orig, 'pgcode', None) == 'P0001':
+            raise ValidationError({'periodo': [exc.orig.diag.message_primary]}) from exc
+        raise

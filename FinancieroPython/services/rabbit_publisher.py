@@ -55,128 +55,15 @@ def publish_event(routing_key: str, payload: Dict[str, Any]) -> bool:
         return False
 
 
-def publish_factura_validada(
-    id_empresa: str,
-    id_factura: str,
-    fecha_factura: str,
-    anio: int,
-    tipo: str = 'cliente',
-) -> bool:
-    return publish_event(
-        ROUTING_FACTURA_VALIDADA,
-        {
-            'event': ROUTING_FACTURA_VALIDADA,
-            'id_empresa': id_empresa,
-            'id_factura': id_factura,
-            'fecha_factura': fecha_factura,
-            'anio': anio,
-            'tipo': tipo,
-        },
-    )
-
-
-def publish_pago_registrado(
-    id_empresa: str,
-    id_pago: str,
-    fecha_pago: str,
-    tipo: str,
-    numero_pago: str,
-) -> bool:
-    return publish_event(
-        ROUTING_PAGO_REGISTRADO,
-        {
-            'event': ROUTING_PAGO_REGISTRADO,
-            'id_empresa': id_empresa,
-            'id_pago': id_pago,
-            'fecha_pago': fecha_pago,
-            'tipo': tipo,
-            'numero_pago': numero_pago,
-        },
-    )
-
-
-def publish_documento_fin(
-    routing_key: str,
-    id_empresa: str,
-    id_documento: str,
-    tipo_documento: str,
-    extra: Dict[str, Any] | None = None,
-) -> bool:
-    payload: Dict[str, Any] = {
-        'event': routing_key,
-        'id_empresa': id_empresa,
-        'id_documento': id_documento,
-        'tipo_documento': tipo_documento,
-    }
-    if extra:
-        payload.update(extra)
-    return publish_event(routing_key, payload)
-
-
-def publish_nota_creada(id_empresa: str, id_nota: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_NOTA_CREADA, id_empresa, id_nota, 'NOTA', {'id_nota': id_nota}
-    )
-
-
-def publish_donacion_validada(id_empresa: str, id_donacion: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_DONACION_VALIDADA,
-        id_empresa,
-        id_donacion,
-        'DONACION',
-        {'id_donacion': id_donacion},
-    )
-
-
-def publish_prestamo_registrado(id_empresa: str, id_prestamo: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_PRESTAMO_REGISTRADO,
-        id_empresa,
-        id_prestamo,
-        'PRESTAMO',
-        {'id_prestamo': id_prestamo},
-    )
-
-
-def publish_prestamo_cancelado(id_empresa: str, id_prestamo: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_PRESTAMO_CANCELADO,
-        id_empresa,
-        id_prestamo,
-        'PRESTAMO_CANCELAR',
-        {'id_prestamo': id_prestamo},
-    )
-
-
-def publish_nomina_validada(id_empresa: str, id_nomina: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_NOMINA_VALIDADA,
-        id_empresa,
-        id_nomina,
-        'NOMINA',
-        {'id_nomina': id_nomina},
-    )
-
-
-def publish_pago_vario_validado(id_empresa: str, id_pago_vario: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_PAGO_VARIO_VALIDADO,
-        id_empresa,
-        id_pago_vario,
-        'PAGO_VARIO',
-        {'id_pago_vario': id_pago_vario},
-    )
-
-
-def publish_impuesto_validado(id_empresa: str, id_impuesto: str) -> bool:
-    return publish_documento_fin(
-        ROUTING_IMPUESTO_VALIDADO,
-        id_empresa,
-        id_impuesto,
-        'IMPUESTO',
-        {'id_impuesto': id_impuesto},
-    )
+def encolar_evento_contable(routing_key: str, id_empresa: str, id_origen: str, datos=None):
+    """Outbox: no publica ni confirma la transacción del llamador."""
+    from sqlalchemy import text
+    from utils.db import db
+    db.session.flush()
+    return db.session.execute(text("""SELECT public.fn_contab_encolar_evento(
+        CAST(:e AS uuid),:t,CAST(:o AS uuid),CAST(:d AS jsonb))"""),
+        {'e': id_empresa, 't': routing_key, 'o': id_origen,
+         'd': json.dumps(datos or {}, default=str)}).scalar_one()
 
 
 def publish_mail_send(

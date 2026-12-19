@@ -7,6 +7,7 @@ from flask import jsonify, request, current_app, g
 
 _WORKER_PATHS = {
     '/api/transferencia-contable/procesar-factura',
+    '/api/transferencia-contable/procesar-evento',
     '/api/transferencia-contable/procesar-pago',
     '/api/transferencia-contable/procesar-documento',
     '/api/transferencia-contable/procesar-ajuste-inventario',

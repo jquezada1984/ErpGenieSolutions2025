@@ -22,7 +22,7 @@ def test_nota_sin_empresa_responde_400():
 
 
 def test_nota_invoca_fn_fin_nota_crear(monkeypatch):
-    captured = {}
+    captured = {"calls": []}
 
     class Result:
         def mappings(self):
@@ -33,11 +33,11 @@ def test_nota_invoca_fn_fin_nota_crear(monkeypatch):
 
     class Session:
         def execute(self, sql, params):
-            captured['sql'] = str(sql)
-            captured['params'] = params
+            captured['calls'].append((str(sql),params))
             return Result()
 
         def commit(self):
+            captured['calls'].append(('commit', {}))
             captured['commit'] = True
 
         def rollback(self):
@@ -46,6 +46,7 @@ def test_nota_invoca_fn_fin_nota_crear(monkeypatch):
     import api.pendientes_routes as routes
 
     monkeypatch.setattr(routes.db, 'session', Session())
+    monkeypatch.setattr(routes, 'encolar_evento_contable', lambda *args: captured['calls'].append(('outbox', args)))
     res = _client().post(
         '/api/notas-documento',
         json={
@@ -59,7 +60,21 @@ def test_nota_invoca_fn_fin_nota_crear(monkeypatch):
     )
     assert res.status_code == 201
     assert captured['commit'] is True
-    assert 'fn_fin_nota_crear' in captured['sql']
-    assert captured['params']['tipo'] == 'DEBITO'
-    assert captured['params']['e'] == 'emp-1'
-    assert captured['params']['u'] == 'usr-1'
+    assert 'fn_contab_bloquear_empresa' in captured['calls'][0][0]
+    sql, params = captured['calls'][1]
+    assert 'fn_fin_nota_crear' in sql
+    assert params['tipo'] == 'DEBITO' and params['e'] == 'emp-1' and params['u'] == 'usr-1'
+    assert captured['calls'][2][0] == 'outbox'
+    assert captured['calls'][3][0] == 'commit'
+
+
+def test_outbox_error_revierte_documento(mocker):
+    import api.pendientes_routes as routes
+    session=mocker.Mock()
+    session.execute.return_value.mappings.return_value.first.return_value={'id':'nota-1'}
+    mocker.patch.object(routes.db,'session',session)
+    mocker.patch.object(routes,'encolar_evento_contable',side_effect=RuntimeError('outbox no disponible'))
+    res=_client().post('/api/notas-documento',json={'tipo':'CREDITO'},headers={'X-Company-Id':'emp-1'})
+    assert res.status_code==400
+    session.commit.assert_not_called()
+    session.rollback.assert_called_once()

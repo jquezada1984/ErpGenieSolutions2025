@@ -55,3 +55,7 @@ Ver [diseño, migraciones, pruebas y límites](../docs/auditoria/FASE_2_MOTOR_CO
 En homologación, aplicar 16 y 17 **después** de 12–15 y del esquema financiero requerido,
 antes de desplegar los adaptadores Python. Las migraciones no se ejecutan automáticamente
 desde NestJS. Las pruebas SQL autónomas usan PGlite y no requieren una base del ERP.
+
+## Contabilidad: fases 3–5
+
+Migraciones 18–19, Outbox/Inbox, reportes y cierre: [manual técnico y pruebas](../docs/auditoria/FASES_3_4_5_CONTABILIDAD.md).

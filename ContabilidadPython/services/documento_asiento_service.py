@@ -23,7 +23,7 @@ TIPOS_VALIDOS = {
 def procesar_documento(
     id_empresa: str,
     tipo_documento: str,
-    id_documento: str,
+    id_documento: str, *, confirmar: bool = True,
 ) -> Dict[str, Any]:
     tipo = (tipo_documento or '').strip().upper()
     if tipo not in TIPOS_VALIDOS:
@@ -40,7 +40,8 @@ def procesar_documento(
             ),
             {'e': id_empresa, 't': tipo, 'd': id_documento},
         ).fetchone()
-        db.session.commit()
+        if confirmar:
+            db.session.commit()
     except Exception as exc:
         db.session.rollback()
         raise ValidationError({'asiento': [str(exc)]}) from exc

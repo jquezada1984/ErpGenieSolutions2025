@@ -253,3 +253,16 @@ def procesar_documento_route():
         return jsonify(ve.messages), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
+@transferencia_bp.route('/transferencia-contable/procesar-evento', methods=['POST'])
+def procesar_evento_route():
+    from flask import g, current_app
+    from services.evento_contable_service import procesar_evento
+    try:
+        return jsonify(procesar_evento(g.empresa_contable, request.get_json(silent=True))), 200
+    except ValidationError as exc:
+        return jsonify({'success': False, 'error': exc.messages}), 400
+    except Exception:
+        current_app.logger.exception('Fallo de contabilización de evento')
+        return jsonify({'success': False, 'error': 'Fallo interno de contabilización'}), 500
