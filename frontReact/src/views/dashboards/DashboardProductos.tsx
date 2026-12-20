@@ -29,8 +29,9 @@ const Q_STOCK = gql`
     stockReposicion(id_empresa: $id_empresa) {
       producto_ref
       etiqueta
-      cantidad
-      stock_minimo
+      stock_fisico
+      umbral_alerta
+      faltante
     }
   }
 `;
@@ -108,12 +109,17 @@ const DashboardProductos: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {(bajo as any[]).slice(0, 8).map((r, i) => (
+              {(bajo as Array<{
+                producto_ref?: string;
+                etiqueta?: string;
+                stock_fisico?: number;
+                umbral_alerta?: number;
+              }>).slice(0, 8).map((r, i) => (
                 <tr key={`${r.producto_ref}-${i}`}>
                   <td>{r.producto_ref}</td>
                   <td>{r.etiqueta}</td>
-                  <td className="text-end">{Number(r.cantidad ?? 0).toFixed(2)}</td>
-                  <td className="text-end">{Number(r.stock_minimo ?? 0).toFixed(2)}</td>
+                  <td className="text-end">{Number(r.stock_fisico ?? 0).toFixed(2)}</td>
+                  <td className="text-end">{Number(r.umbral_alerta ?? 0).toFixed(2)}</td>
                 </tr>
               ))}
               {!loading && bajo.length === 0 && (
