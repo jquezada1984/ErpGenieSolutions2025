@@ -1,247 +1,65 @@
-# 🚀 API Gateway - Fastify
+# gateway-api — entrada del ERP KORVENA
 
-## 📋 Descripción
+API Gateway Fastify sobre Node.js. Puerto **3002** en ambos Compose. Los clientes React consumen `/graphql` y `/api/*`; los destinos se resuelven mediante clientes HTTP por servicio. No contiene el motor contable ni consultas directas a PostgreSQL.
 
-API Gateway moderno y rápido para el sistema ERP. Actúa como punto de entrada único para todas las comunicaciones entre el frontend y los microservicios.
+## Arquitectura
 
-## 🏗️ Arquitectura
-
+```mermaid
+flowchart TD
+    UI[frontReact] --> G["Fastify :3002"]
+    G --> Q["routes/graphql.js / selección de destino"]
+    G --> REST["routes/* / REST"]
+    Q --> N[NestJS de dominio]
+    REST --> N
+    REST --> P[Python de dominio]
+    REST --> S[Media / DocumentApi]
 ```
-Frontend (React:3000)
-    ↓
-API Gateway (Fastify:3000) ← ESTE PROYECTO
-    ↓
-├── NestJS GraphQL (3001) - Consultas
-└── Python REST (5000) - Mutaciones
-```
 
-## 🚀 Instalación y Configuración
+`src/app.js` registra los routers; `src/routes/graphql.js` identifica operaciones y envía la petición al Nest correspondiente; no es una federación GraphQL. `src/routes/contabilidad.js` y los demás routers enlazan a `src/services/*` (clientes Axios). Algunos GET REST consultan GraphQL.
 
-### 1. Instalar Dependencias
+| Dominio | Lectura | Escritura / destino |
+|---|---|---|
+| Inicio | InicioNestJs (incluye login) | InicioPython |
+| Menú | MenuNestJs | InicioPython |
+| Tercero/Socio/Contacto | TerceroNestJs | TerceroPython (hay excepciones GraphQL) |
+| Ítem | ItemNestJs | ItemPython |
+| Inventario | InventarioNestJs | InventarioPython |
+| Financiero | FinancieroNestJs | FinancieroPython |
+| Contabilidad | ContabilidadNestJs | ContabilidadPython |
+| Banco/Caja | BancoCajaNestJs | BancoCajaPython |
+| Gastos | GastoNestJs | GastoPython |
+| Comercial | ComercialNestJs | ComercialPython |
+| Media/Documentos | REST | MediaServiceNestJs / DocumentApi |
+
+Consultar [mapa de puertos y perfiles](../README.md#2-inventario-de-servicios). No todos los destinos están en ambos Compose; por ejemplo, dev no declara Gasto/BancoCajaPython/Media y prod no declara DocumentApi.
+
+## Contexto de seguridad
+
+- `src/utils/requestContext.js` resuelve información de usuario y cabeceras efectivas: `X-Company-Id`, `X-User-Id`, `X-Scope-Acceso`. EMPRESA debe quedar limitado a su empresa; GLOBAL usa selección dentro de sus permisos. Propagar JWT a los servicios según el contrato.
+- Verificar autorización también en los servicios: un header por sí solo no es una autorización global.
+- CORS, límites y destinos internos se configuran por entorno. Evitar exposición directa de los servicios de negocio.
+
+## Contabilidad posterior a fases 1–5
+
+`GET /api/periodos-contables/:id/preflight` se reenvía a ContabilidadPython; el cierre utiliza el servicio de escritura. Los informes se consultan por GraphQL. El gateway **no** publica eventos contables ni expone la ruta interna `procesar-evento`; las validaciones de documento las procesan Financiero/Inventario y su Outbox. Ver [fases 3–5](../docs/auditoria/FASES_3_4_5_CONTABILIDAD.md).
+
+## Variables de entorno
+
+| Variables | Uso |
+|---|---|
+| `GATEWAY_PORT`, `CORS_ORIGIN` | Escucha y orígenes |
+| `PYTHON_SERVICE_URL`, `NESTJS_SERVICE_URL`, `MENU_SERVICE_URL` | Inicio y menú |
+| `<DOMINIO>_NEST_GQL_URL`, `<DOMINIO>_PY_BASE_URL` | Destino específico; usar los nombres reales en Compose |
+| `MEDIA_SERVICE_BASE_URL`, `DOCUMENT_API_BASE_URL` | Archivos y PDF |
+
+Destinos internos de Docker: nombre de servicio y puerto del contenedor, no puerto publicado del host. Los valores de autorización y secrets se gestionan en entorno; no se escriben en el README.
+
+## Desarrollo
 
 ```bash
-cd gateway-api
 npm install
-```
-
-### 2. Configurar Variables de Entorno
-
-```bash
-# Copiar archivo de ejemplo
-cp env.example .env
-
-# Editar variables según tu configuración
-nano .env
-```
-
-### 3. Variables de Entorno Disponibles
-
-```bash
-# Servicios
-PYTHON_SERVICE_URL=http://localhost:5000
-PYTHON_SERVICE_TIMEOUT=5000
-NESTJS_SERVICE_URL=http://localhost:3001
-NESTJS_SERVICE_TIMEOUT=5000
-
-# Gateway
-GATEWAY_PORT=3000
-CORS_ORIGIN=http://localhost:3000,http://localhost:5173
-
-# Logging
-LOG_LEVEL=info
-```
-
-## 🏃‍♂️ Ejecución
-
-### Desarrollo
-```bash
 npm run dev
+npm test
 ```
 
-### Producción
-```bash
-npm start
-```
-
-## 📡 Endpoints Disponibles
-
-### Empresas
-
-| Método | Endpoint | Descripción | Servicio Destino |
-|--------|----------|-------------|------------------|
-| GET | `/gateway/empresas` | Obtener todas las empresas | NestJS (GraphQL) |
-| GET | `/gateway/empresas/:id` | Obtener empresa específica | NestJS (GraphQL) |
-| POST | `/gateway/empresas` | Crear nueva empresa | Python (REST) |
-| PUT | `/gateway/empresas/:id` | Actualizar empresa | Python (REST) |
-| DELETE | `/gateway/empresas/:id` | Eliminar empresa | Python (REST) |
-
-### Monitoreo
-
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET | `/gateway/health` | Health check de todos los servicios |
-| GET | `/gateway/status` | Estado del Gateway |
-
-## 🧪 Testing
-
-### Health Check
-```bash
-curl http://localhost:3000/gateway/health
-```
-
-### Obtener Empresas
-```bash
-curl http://localhost:3000/gateway/empresas
-```
-
-### Crear Empresa
-```bash
-curl -X POST http://localhost:3000/gateway/empresas \
-  -H "Content-Type: application/json" \
-  -d '{
-    "nombre": "Empresa Test",
-    "ruc": "12345678901",
-    "direccion": "Test 123",
-    "telefono": "01-123-4567",
-    "email": "test@empresa.com"
-  }'
-```
-
-## 📁 Estructura del Proyecto
-
-```
-gateway-api/
-├── src/
-│   ├── app.js                     # Servidor principal Fastify
-│   ├── routes/
-│   │   ├── empresas.js            # Rutas de empresas
-│   │   └── health.js              # Health checks
-│   ├── services/
-│   │   ├── index.js               # Exportación de servicios
-│   │   ├── python.js              # Cliente Python REST
-│   │   └── nestjs.js              # Cliente NestJS GraphQL
-│   └── schemas/
-│       └── empresa.js             # Esquemas de validación
-├── package.json                   # Dependencias
-├── env.example                    # Variables de entorno de ejemplo
-└── README.md                      # Este archivo
-```
-
-## 🔧 Configuración Avanzada
-
-### Cambiar Puerto del Gateway
-```bash
-# En .env
-GATEWAY_PORT=8080
-```
-
-### Cambiar URLs de Microservicios
-```bash
-# En .env
-PYTHON_SERVICE_URL=http://mi-servidor:5000
-NESTJS_SERVICE_URL=http://mi-servidor:3001
-```
-
-### Configurar CORS
-```bash
-# En .env
-CORS_ORIGIN=http://mi-frontend.com,http://localhost:3000
-```
-
-## 📊 Logging
-
-El Gateway incluye logging detallado de todas las operaciones:
-
-- **Requests**: Todas las peticiones entrantes
-- **Responses**: Todas las respuestas salientes
-- **Errors**: Errores detallados con stack trace
-- **Service Calls**: Llamadas a microservicios
-
-### Configurar Logging
-```bash
-# En .env
-LOG_LEVEL=debug          # debug, info, warn, error
-LOG_REQUESTS=true        # Habilitar logging de requests
-LOG_RESPONSES=true       # Habilitar logging de responses
-```
-
-## 🚀 Despliegue
-
-### Docker (Recomendado)
-```dockerfile
-FROM node:18-alpine
-
-WORKDIR /app
-
-COPY package*.json ./
-RUN npm ci --only=production
-
-COPY dist ./dist
-
-EXPOSE 3000
-
-CMD ["node", "dist/main"]
-```
-
-### Docker Compose
-```yaml
-version: '3.8'
-services:
-  gateway:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - PYTHON_SERVICE_URL=http://python-service:5000
-      - NESTJS_SERVICE_URL=http://nestjs-service:3001
-    depends_on:
-      - python-service
-      - nestjs-service
-```
-
-## 🔄 Migración desde Arquitectura Anterior
-
-### Antes (Sin Gateway)
-```javascript
-// Frontend se comunicaba directamente con microservicios
-const { data } = await client.query({ query: GET_EMPRESAS });
-await crearEmpresa(empresaData);
-```
-
-### Después (Con Gateway)
-```javascript
-// Frontend se comunica solo con el Gateway
-import { getEmpresas, crearEmpresa } from '../_apis_/gateway';
-
-const empresas = await getEmpresas();
-await crearEmpresa(empresaData);
-```
-
-## ✨ Características
-
-- ✅ **Punto de entrada único** para todos los microservicios
-- ✅ **Enrutamiento automático** basado en el tipo de operación
-- ✅ **Validación automática** con JSON Schema
-- ✅ **Logging estructurado** con Pino
-- ✅ **Manejo de errores consistente**
-- ✅ **Health checks** de microservicios
-- ✅ **Configuración flexible** via variables de entorno
-- ✅ **CORS configurado** para frontend
-- ✅ **Timeouts configurables** por servicio
-- ✅ **Rendimiento superior** con Fastify
-- ✅ **Validación de esquemas** automática
-
-## 🔮 Próximos Pasos
-
-- [ ] Implementar autenticación JWT
-- [ ] Agregar rate limiting
-- [ ] Implementar cache para consultas frecuentes
-- [ ] Agregar métricas con Prometheus
-- [ ] Implementar circuit breaker
-- [ ] Agregar documentación con Swagger
-- [ ] Implementar load balancing
-- [ ] Agregar tests unitarios y de integración
-
-## 📞 Soporte
-
-Para soporte técnico o preguntas sobre el Gateway, contacta al equipo de desarrollo. 
+`npm start` arranca el servicio sin hot reload. Preparar el entorno y servicios destino antes de probar las rutas. Ver [arquitectura global](../README.md), [login](../docs/CONEXION_LOGIN.md) y [pruebas](../docs/TESTING.md).

@@ -1,9 +1,9 @@
 # GastoPython — microservicio de escritura (Flask)
 
 Escritura del módulo Gastos. Diseñado para operar **detrás del Gateway**
-en red Docker interna (sin publicar el puerto al host cuando se integre Docker).
+en red Docker interna, puerto **3018**, declarado en `docker-compose.yml` sin publicación al host; no está en el Compose dev.
 
-NestJS / Gateway / Frontend: **aún no implementados** en esta fase.
+**Arquitectura actual:** frontReact tiene vistas en `src/views/gastos/`; el gateway registra rutas de gastos; [GastoNestJs](../GastoNestJs/README.md) resuelve las lecturas GraphQL. `api/`, `services/` y `migrations/` contienen el contrato REST, reglas y SQL. No se ha incorporado este servicio como productor Outbox contable en las fases 3–5.
 
 ## Endpoints
 
@@ -123,3 +123,5 @@ Se usan años artificiales (p. ej. 2098/2099) para no interferir con series oper
 - Este servicio confía en headers de contexto (mismo patrón que BancoCaja/Tercero).
 - El perímetro previsto es el **Gateway** + red Docker interna (puerto 3018 no publicado al host).
 - No se añade `@jwt_required` solo en GastoPython (evitar modelo distinto al resto del ERP).
+
+[Arquitectura general](../README.md).
