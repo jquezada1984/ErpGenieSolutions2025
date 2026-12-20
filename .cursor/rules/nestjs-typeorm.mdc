@@ -1,0 +1,37 @@
+---
+description: Convenciones NestJS + TypeORM (lectura). Escritura prohibida salvo excepción pedida
+globs: "**/*NestJs/**/*.ts"
+alwaysApply: false
+---
+
+# Reglas de Backend (NestJS + TypeORM)
+
+Alineado a la regla principal `erp-arquitectura-modulos.mdc` (KORVENA):
+
+- Nest = **solo lectura** (GraphQL → gateway → TypeORM).
+- Escritura = **Python + SP**, no Nest.
+
+## Escritura en Nest — prohibido por defecto
+
+- **No añadir escritura en Nest** (mutaciones GraphQL, `POST`/`PUT`/`PATCH`/`DELETE` de dominio, `repository.save` / `insert` / `update` / `delete` de negocio) **salvo excepción pedida explícitamente por el usuario**.
+- DTOs REST con `class-validator` / `class-transformer`: **solo si ya existe** un endpoint Nest de escritura en ese servicio. No crear endpoints Nest de escritura “por completar el módulo”.
+- Si hace falta crear/actualizar/anular datos: implementar en `{Dominio}Python` + SP y exponer vía gateway.
+
+## Arquitectura y Módulos
+
+- Organiza por dominio funcional, cada uno con su `module`, `resolver` GraphQL, `service`, `entities/` y `dto/` / `objects/` GraphQL.
+- Resolvers delgados: reciben la petición, validan args y delegan al servicio de lectura.
+- Usa inyección de dependencias estándar de NestJS. Errores GraphQL / excepciones HTTP nativas cuando aplique.
+
+## Validación y tipado (lectura)
+
+- Tipar `Args` / InputTypes / Query args en GraphQL; no aceptar payloads sin tipar.
+- No expongas entidades TypeORM crudas sin control: mapea a objects GraphQL/DTO cuando el contrato lo requiera.
+
+## TypeORM y Base de Datos (lectura)
+
+- **`synchronize: false`** (obligatorio en este repo): cambios de esquema con migraciones / SQL explícitos.
+- **Prevención de N+1**: `relations` en `find()` o `createQueryBuilder` + `leftJoinAndSelect` de forma consciente; no cargues relaciones innecesarias.
+- **Transacciones**: no aplican a flujos normales de solo lectura. Si el usuario autorizó una escritura excepcional en Nest que toque más de una tabla, entonces `DataSource.transaction()` / `QueryRunner`.
+- **Repositorios**: `@InjectRepository(Entity)` en servicios de lectura. Consultas complejas: métodos dedicados.
+- Limita el pool (`extra.max`) con Supabase / pool pequeño compartido.

@@ -35,9 +35,15 @@ module.exports = async function (fastify, opts) {
   });
 
   // Catálogo Naturaleza (tabla naturaleza_item_catalogo) para combo en NuevoProducto / General
+  // ?ambito=producto → solo Materia prima / Producto manufacturado (como Dolibarr)
   fastify.get('/item/selects/naturaleza', async (request, reply) => {
     try {
-      const data = await itemNestJs.listarNaturalezasItem(request);
+      let data = await itemNestJs.listarNaturalezasItem(request);
+      const ambito = String(request.query?.ambito || '').toLowerCase();
+      if (ambito === 'producto' && Array.isArray(data)) {
+        const codigos = new Set(['MATERIA_PRIMA', 'PRODUCTO_TERMINADO']);
+        data = data.filter((row) => codigos.has(String(row?.codigo || '').toUpperCase()));
+      }
       return reply.code(200).send(data);
     } catch (err) {
       const status = err.response?.status || 500;
@@ -144,7 +150,22 @@ module.exports = async function (fastify, opts) {
       return reply.code(201).send(data);
     } catch (err) {
       const status = err.response?.status || 500;
-      const payload = err.response?.data || { success: false, error: err.message };
+      const upstream = err.response?.data;
+      const payload =
+        upstream && typeof upstream === 'object'
+          ? upstream
+          : {
+              success: false,
+              error:
+                (typeof upstream === 'string' && upstream.trim()) ||
+                err.message ||
+                'Error al crear ítem (ItemPython no alcanzable). Verifique ITEM_PY_BASE_URL.',
+            };
+      if (!payload.error && !payload.errors) {
+        payload.error =
+          err.message ||
+          'Error al crear ítem (ItemPython no alcanzable). Verifique ITEM_PY_BASE_URL.';
+      }
       return reply.code(status).send(payload);
     }
   });

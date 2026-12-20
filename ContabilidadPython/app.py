@@ -5,6 +5,7 @@ import os
 
 from config.config import Config
 from utils.db import db
+from utils.empresa_auth import verificar_empresa
 from api.configuracion_contabilidad_routes import configuracion_contabilidad_bp
 from api.periodo_contable_routes import periodo_contable_bp
 from api.diario_contable_routes import diario_contable_bp
@@ -34,6 +35,7 @@ CORS(app, origins=app.config.get('CORS_ORIGINS', '*'))
 # DB + JWT
 db.init_app(app)
 jwt = JWTManager(app)
+app.before_request(verificar_empresa)
 
 # Blueprints
 app.register_blueprint(configuracion_contabilidad_bp, url_prefix='/api')

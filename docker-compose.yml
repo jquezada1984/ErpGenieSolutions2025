@@ -112,7 +112,8 @@ services:
       dockerfile: Dockerfile
     container_name: erp-contabilidad-python-service
     environment:
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - CONTABILIDAD_WORKER_TOKEN=${CONTABILIDAD_WORKER_TOKEN:?Define_CONTABILIDAD_WORKER_TOKEN_in_environment}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?Define_JWT_SECRET_KEY_in_environment}
       - FLASK_ENV=production
@@ -157,7 +158,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3005
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - JWT_SECRET=${JWT_SECRET_KEY:?Define_JWT_SECRET_KEY_in_environment}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
     ports:
@@ -218,7 +219,7 @@ services:
       dockerfile: Dockerfile
     container_name: erp-financiero-python-service
     environment:
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?Define_JWT_SECRET_KEY_in_environment}
       - FLASK_ENV=production
@@ -241,7 +242,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3007
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - JWT_SECRET=${JWT_SECRET_KEY:?Define_JWT_SECRET_KEY_in_environment}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
     ports:
@@ -295,7 +296,7 @@ services:
       dockerfile: Dockerfile
     container_name: erp-inventario-python-service
     environment:
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL_required}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-secret-key-here}
       - FLASK_ENV=production
@@ -320,6 +321,43 @@ services:
       - JWT_SECRET=${JWT_SECRET_KEY:-your-secret-key-here}
     ports:
       - "3013:3013"
+    networks:
+      - erp-network
+
+  # =========================
+  # ComercialNestJs (GraphQL — lectura pedidos proveedor)
+  # =========================
+  comercial-nestjs-service:
+    build:
+      context: ./ComercialNestJs
+      dockerfile: Dockerfile
+    container_name: erp-comercial-nestjs-service
+    environment:
+      - NODE_ENV=production
+      - PORT=3019
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - JWT_SECRET=${JWT_SECRET_KEY:-your-secret-key-here}
+    ports:
+      - "3019:3019"
+    networks:
+      - erp-network
+
+  # =========================
+  # ComercialPython (REST — escritura pedidos / recepción)
+  # =========================
+  comercial-python-service:
+    build:
+      context: ./ComercialPython
+      dockerfile: Dockerfile
+    container_name: erp-comercial-python-service
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/database.db}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:5173}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-secret-key-here}
+      - FLASK_ENV=production
+      - PORT=3020
+    ports:
+      - "3020:3020"
     networks:
       - erp-network
 
@@ -411,6 +449,10 @@ services:
       - INVENTARIO_PY_BASE_URL=http://inventario-python-service:3014
       - INVENTARIO_NEST_GQL_URL=http://inventario-nestjs-service:3013
 
+      # ✅ Canales específicos Comercial
+      - COMERCIAL_NEST_GQL_URL=http://comercial-nestjs-service:3019
+      - COMERCIAL_PY_BASE_URL=http://comercial-python-service:3020
+
       # ✅ Canales específicos Tercero
       - TERCERO_PY_BASE_URL=http://tercero-python-service:3004
       - TERCERO_PY_TIMEOUT=15000
@@ -480,8 +522,44 @@ services:
         condition: service_started
       inventario-nestjs-service:
         condition: service_started
+      comercial-nestjs-service:
+        condition: service_started
+      comercial-python-service:
+        condition: service_started
     networks:
       - erp-network
+
+  # Contabilidad async (broker externo; no puerto ni credenciales por defecto).
+  contabilidad-worker:
+    build:
+      context: ./ContabilidadWorker
+      dockerfile: Dockerfile
+    environment:
+      - CONTABILIDAD_WORKER_TOKEN=${CONTABILIDAD_WORKER_TOKEN:?Define_CONTABILIDAD_WORKER_TOKEN_in_environment}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Define_RABBITMQ_URL_in_environment}
+      - RABBITMQ_EXCHANGE=erp.events
+      - RABBITMQ_QUEUE=erp.accounting
+      - CONTABILIDAD_PY_BASE_URL=http://contabilidad-python-service:5002
+    networks:
+      - erp-network
+    restart: unless-stopped
+    depends_on:
+      contabilidad-python-service:
+        condition: service_started
+
+  contabilidad-outbox:
+    build:
+      context: ./ContabilidadWorker
+      dockerfile: Dockerfile
+    environment:
+      - ACCOUNTING_OUTBOX_DATABASE_URL=${ACCOUNTING_OUTBOX_DATABASE_URL:?Define_ACCOUNTING_OUTBOX_DATABASE_URL}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Define_RABBITMQ_URL_in_environment}
+      - RABBITMQ_EXCHANGE=erp.events
+      - RABBITMQ_QUEUE=erp.accounting
+    networks:
+      - erp-network
+    restart: unless-stopped
+    command: ["python", "outbox_relay.py"]
 
   # Frontend React (Nginx)
   frontend:

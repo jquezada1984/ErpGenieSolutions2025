@@ -1,4 +1,4 @@
-import { Resolver, Query, Args } from '@nestjs/graphql';
+import { Resolver, Query, Args, Context } from '@nestjs/graphql';
 import { ModeloPlanContable } from '../entities/modelo-plan-contable.entity';
 import { PlanContable } from '../entities/plan-contable.entity';
 import { ModeloPlanContableService } from '../services/modelo-plan-contable.service';
@@ -28,8 +28,9 @@ export class ModeloPlanContableResolver {
   @Query(() => [PlanContable], { name: 'planesContablesPorModelo' })
   async planesContablesPorModelo(
     @Args('id_modelo', { type: () => String }) id_modelo: string,
+    @Context('req') req: { empresaContable: string },
   ): Promise<PlanContable[]> {
-    return this.planService.findByModelo(id_modelo);
+    return this.planService.findByModelo(id_modelo, req.empresaContable);
   }
 
   @Query(() => PlanContable, { name: 'planContableActivo', nullable: true })

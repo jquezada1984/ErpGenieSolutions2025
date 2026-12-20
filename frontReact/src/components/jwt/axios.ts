@@ -1,24 +1,16 @@
 import axios from 'axios';
+import { clearSessionAndRedirectToLogin, isHttpUnauthorized } from '../../utils/sessionAuth';
 
-// Crear instancia de axios
 const instance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3001',
   timeout: 10000,
 });
 
-// Interceptor de respuesta para manejar errores de autenticación
 instance.interceptors.response.use(
-  (response) => {
-    return response;
-  },
+  (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Limpiar token expirado
-      localStorage.removeItem('accessToken');
-      delete instance.defaults.headers.common.Authorization;
-      
-      // Redirigir al login
-      window.location.href = '/auth/login';
+    if (isHttpUnauthorized(error.response?.status)) {
+      clearSessionAndRedirectToLogin('http-unauthorized');
     }
     return Promise.reject(error);
   }

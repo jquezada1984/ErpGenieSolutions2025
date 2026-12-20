@@ -130,6 +130,15 @@ def test_todos_wrappers_invocan_sp_nombrado(fake_db):
         fake_db.execute.reset_mock()
         fake_db.execute.return_value = _FakeResult(({'ok': True},))
         assert fn(p) == {'ok': True}
-        sql = str(fake_db.execute.call_args[0][0])
-        assert name in sql
-        assert fake_db.execute.call_args[0][1]['p_id_empresa'] == 'emp-1'
+        sp_call = next(c for c in fake_db.execute.call_args_list if name in str(c.args[0]))
+        assert sp_call.args[1]['p_id_empresa'] == 'emp-1'
+        if name in ('sp_cambio_masivo_completar','sp_inventario_cerrar'):
+            assert 'fn_contab_encolar_evento' in str(fake_db.execute.call_args_list[-1].args[0])
+
+
+def test_outbox_inventario_falla_rollback(fake_db):
+    fake_db.execute.side_effect=[_FakeResult((None,)),_FakeResult(({'movimientos':[]},)),RuntimeError('outbox')]
+    with pytest.raises(RuntimeError):
+        sp_mod.sp_inventario_cerrar(_minimal_params())
+    fake_db.rollback.assert_called_once()
+    fake_db.commit.assert_not_called()

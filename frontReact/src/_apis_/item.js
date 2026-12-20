@@ -7,6 +7,7 @@
  * Mismo patrón que _apis_/tercero.js.
  */
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
 
@@ -14,6 +15,7 @@ const apiClient = axios.create({
   baseURL: GATEWAY_URL,
   headers: { 'Content-Type': 'application/json' },
 });
+attachUnauthorizedInterceptor(apiClient);
 
 apiClient.interceptors.request.use(
   (config) => {
@@ -93,9 +95,11 @@ export const listarEstadosCompraItem = async () => {
  * Lista naturalezas de ítem (catálogo naturaleza_item_catalogo) para combo "Naturaleza producto" en NuevoProducto.
  * Devuelve array con { id_naturaleza_item, codigo, nombre, descripcion, orden }.
  */
-export const listarNaturalezasItem = async () => {
+export const listarNaturalezasItem = async (opts = {}) => {
   try {
-    const response = await apiClient.get('/api/item/selects/naturaleza');
+    const params = {};
+    if (opts.ambito) params.ambito = opts.ambito;
+    const response = await apiClient.get('/api/item/selects/naturaleza', { params });
     const raw = response.data;
     if (raw && typeof raw === 'object' && Array.isArray(raw.data)) return raw.data;
     if (Array.isArray(raw)) return raw;

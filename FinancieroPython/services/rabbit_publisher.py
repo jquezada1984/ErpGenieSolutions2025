@@ -11,6 +11,13 @@ logger = logging.getLogger(__name__)
 EXCHANGE = os.getenv('RABBITMQ_EXCHANGE', 'erp.events')
 ROUTING_FACTURA_VALIDADA = 'financiero.factura.validada'
 ROUTING_PAGO_REGISTRADO = 'financiero.pago.registrado'
+ROUTING_NOTA_CREADA = 'financiero.nota.creada'
+ROUTING_DONACION_VALIDADA = 'financiero.donacion.validada'
+ROUTING_PRESTAMO_REGISTRADO = 'financiero.prestamo.registrado'
+ROUTING_PRESTAMO_CANCELADO = 'financiero.prestamo.cancelado'
+ROUTING_NOMINA_VALIDADA = 'financiero.nomina.validada'
+ROUTING_PAGO_VARIO_VALIDADO = 'financiero.pago_vario.validado'
+ROUTING_IMPUESTO_VALIDADO = 'financiero.impuesto.validado'
 ROUTING_MAIL_SEND = 'mail.send'
 
 
@@ -48,44 +55,15 @@ def publish_event(routing_key: str, payload: Dict[str, Any]) -> bool:
         return False
 
 
-def publish_factura_validada(
-    id_empresa: str,
-    id_factura: str,
-    fecha_factura: str,
-    anio: int,
-    tipo: str = 'cliente',
-) -> bool:
-    return publish_event(
-        ROUTING_FACTURA_VALIDADA,
-        {
-            'event': ROUTING_FACTURA_VALIDADA,
-            'id_empresa': id_empresa,
-            'id_factura': id_factura,
-            'fecha_factura': fecha_factura,
-            'anio': anio,
-            'tipo': tipo,
-        },
-    )
-
-
-def publish_pago_registrado(
-    id_empresa: str,
-    id_pago: str,
-    fecha_pago: str,
-    tipo: str,
-    numero_pago: str,
-) -> bool:
-    return publish_event(
-        ROUTING_PAGO_REGISTRADO,
-        {
-            'event': ROUTING_PAGO_REGISTRADO,
-            'id_empresa': id_empresa,
-            'id_pago': id_pago,
-            'fecha_pago': fecha_pago,
-            'tipo': tipo,
-            'numero_pago': numero_pago,
-        },
-    )
+def encolar_evento_contable(routing_key: str, id_empresa: str, id_origen: str, datos=None):
+    """Outbox: no publica ni confirma la transacción del llamador."""
+    from sqlalchemy import text
+    from utils.db import db
+    db.session.flush()
+    return db.session.execute(text("""SELECT public.fn_contab_encolar_evento(
+        CAST(:e AS uuid),:t,CAST(:o AS uuid),CAST(:d AS jsonb))"""),
+        {'e': id_empresa, 't': routing_key, 'o': id_origen,
+         'd': json.dumps(datos or {}, default=str)}).scalar_one()
 
 
 def publish_mail_send(

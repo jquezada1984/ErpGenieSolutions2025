@@ -1,63 +1,45 @@
-# TerceroPython API
+# TerceroPython — terceros, socios y contactos
 
-API REST para la gestión de terceros desarrollada con Flask.
+API de creación y actualización de terceros, socios y contactos, con alcance multiempresa.
 
-## Estructura del Proyecto
+## Arquitectura y responsabilidad
 
-```
-TerceroPython/
-├── api/
-│   ├── __init__.py
-│   └── tercero_routes.py      # Rutas de la API
-├── config/
-│   ├── __init__.py
-│   └── config.py              # Configuración de la aplicación
-├── models/
-│   └── __init__.py            # Modelos de base de datos
-├── repositories/
-│   ├── __init__.py
-│   └── tercero_repository.py  # Lógica de acceso a datos
-├── schemas/
-│   ├── __init__.py
-│   └── tercero_schema.py      # Esquemas de validación
-├── services/
-│   ├── __init__.py
-│   └── tercero_service.py     # Lógica de negocio
-├── utils/
-│   └── __init__.py            # Utilidades
-├── app.py                     # Aplicación principal
-├── requirements.txt           # Dependencias
-├── .env.example              # Variables de entorno de ejemplo
-└── README.md
-```
+- Python / Flask, REST `/api/*`, SQLAlchemy y validación del dominio. PostgreSQL compartido.
+- Puerto en Compose: **3004**; perfil: **Dev + Prod**.
+- `frontReact → gateway-api:3002 → TerceroPython`. El canal habitual de lectura es [TerceroNestJs](../TerceroNestJs/README.md) (GraphQL).
+- La UI no accede a la base ni a este servicio directamente. Las operaciones multiempresa deben usar empresa/usuario efectivos, no confiar en un identificador de cliente sin validación.
+- Convención del proyecto: [SP/funciones nombradas](../docs/ACCESO_BD_SOLO_SP.md) para nuevos accesos desde Python; el código vigente puede incluir ORM o SQL parametrizado pendiente de adecuación.
 
-## Instalación
+## Organización
 
-1. Instalar dependencias:
+- `api/tercero_routes.py`, `api/socio_routes.py`, `api/contacto_routes.py`.
+- `services/tercero_service.py`, `socio_service.py`, `contacto_service.py`.
+- Modelos, esquemas y utilidades de base de datos.
+
+## API interna
+
+- POST `/api/tercero`, PUT/PATCH/DELETE `/api/tercero/:id_tercero`.
+- POST `/api/socio`, PUT `/api/socio/:id_socio`, PATCH de estado.
+- POST `/api/contactos`, GET por tercero o ID, PUT y PATCH de estado.
+
+Los listados habituales se sirven mediante Nest; las rutas GET de contacto y catálogos son excepciones.
+
+## Integraciones
+
+Los datos de terceros son referencias de facturas y pagos en Financiero, y de cuentas auxiliares en Contabilidad. El canal de lectura está en TerceroNestJs, que conserva algunas mutaciones de contacto. Ver [documentación de Terceros](../docs/MODULO_TERCEROS_TECNICO.md).
+
+## Desarrollo
+
+Desde esta carpeta, con entorno virtual y PostgreSQL de **desarrollo**:
+
 ```bash
+python -m venv .venv
+# Activar el entorno virtual según el sistema operativo.
 pip install -r requirements.txt
-```
-
-2. Configurar variables de entorno:
-```bash
-cp .env.example .env
-# Editar .env con tus configuraciones
-```
-
-3. Ejecutar la aplicación:
-```bash
+# Configurar DATABASE_URL, PORT y demás variables de entorno.
 python app.py
 ```
 
-## Endpoints
+Usar `GET /health` para la comprobación de servicio. Consultar las pruebas en la carpeta del servicio y [TESTING.md](../docs/TESTING.md); no utilizar credenciales ni bases productivas.
 
-- `GET /health` - Verificación de salud de la API
-- `GET /api/terceros` - Listar terceros
-- `POST /api/terceros` - Crear tercero
-- `GET /api/terceros/{id}` - Obtener tercero por ID
-- `PUT /api/terceros/{id}` - Actualizar tercero
-- `DELETE /api/terceros/{id}` - Eliminar tercero
-
-## Notas
-
-Los archivos `tercero_routes.py`, `tercero_service.py`, `tercero_repository.py` y `tercero_schema.py` están preparados para pegar el contenido que ya generamos anteriormente.
+[Arquitectura general y mapa de servicios](../README.md) · [Índice técnico](../docs/README.md).

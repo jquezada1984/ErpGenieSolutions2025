@@ -116,6 +116,7 @@ export class FinancieroLecturaService {
     busqueda?: string,
     soloPendientes = false,
     idTercero?: string,
+    tipoFactura?: string,
   ): Promise<FacturasClientePaginadas> {
     return this.listarFacturas(
       id_empresa,
@@ -126,6 +127,7 @@ export class FinancieroLecturaService {
       busqueda,
       soloPendientes,
       idTercero,
+      tipoFactura,
     );
   }
 
@@ -137,6 +139,7 @@ export class FinancieroLecturaService {
     busqueda?: string,
     soloPendientes = false,
     idTercero?: string,
+    tipoFactura?: string,
   ): Promise<FacturasClientePaginadas> {
     return this.listarFacturas(
       id_empresa,
@@ -147,6 +150,7 @@ export class FinancieroLecturaService {
       busqueda,
       soloPendientes,
       idTercero,
+      tipoFactura,
     );
   }
 
@@ -159,6 +163,7 @@ export class FinancieroLecturaService {
     busqueda?: string,
     soloPendientes = false,
     idTercero?: string,
+    tipoFactura?: string,
   ): Promise<FacturasClientePaginadas> {
     const offset = (Math.max(1, page) - 1) * limit;
     const params: unknown[] = [id_empresa];
@@ -176,6 +181,12 @@ export class FinancieroLecturaService {
     if (idTercero) {
       params.push(idTercero);
       where += ` AND f.id_tercero = $${params.length}`;
+    }
+    if (tipoFactura) {
+      params.push(tipoFactura);
+      where += ` AND f.tipo_factura = $${params.length}`;
+    } else {
+      where += ` AND f.tipo_factura <> 'plantilla'`;
     }
     if (soloPendientes) {
       where += ` AND (${SQL_PENDIENTE}) > 0 AND f.estado = 'VALIDADA'`;

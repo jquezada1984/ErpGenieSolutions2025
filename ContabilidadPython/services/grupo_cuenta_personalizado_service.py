@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 from marshmallow import ValidationError
 from utils.db import db
+from utils.alcance_contable import cuenta_operativa
 from models.grupo_cuenta_personalizado import GrupoCuentaPersonalizado, CuentaGrupoPersonalizado
 
 
@@ -69,6 +70,8 @@ def asignar_cuentas(id_empresa: str, id_grupo: str, ids_cuentas: List[str]) -> D
     ).first()
     if not grupo:
         raise ValidationError({'id': ['Grupo no encontrado']})
+    for id_cuenta in ids_cuentas or []:
+        cuenta_operativa(id_empresa, id_cuenta)
     CuentaGrupoPersonalizado.query.filter_by(id_grupo_cuenta_personalizado=id_grupo).delete()
     for id_cuenta in ids_cuentas or []:
         db.session.add(CuentaGrupoPersonalizado(

@@ -38,7 +38,7 @@ export class AsientoContableService {
     const raw = await this.dataSource.query(
       `SELECT a.*, d.codigo AS codigo_diario, d.nombre AS nombre_diario
        FROM asiento_contable a
-       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
+       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable AND d.id_empresa = a.id_empresa
        WHERE a.id_empresa = $1 ${extra}
        ORDER BY a.fecha_asiento DESC, a.numero_asiento DESC`,
       params,
@@ -46,25 +46,27 @@ export class AsientoContableService {
     return raw.map((r: Record<string, unknown>) => this.mapAsiento(r));
   }
 
-  async findOne(id: string): Promise<AsientoContable | null> {
+  async findOne(id: string, id_empresa: string): Promise<AsientoContable | null> {
     const raw = await this.dataSource.query(
       `SELECT a.*, d.codigo AS codigo_diario, d.nombre AS nombre_diario
        FROM asiento_contable a
-       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable
-       WHERE a.id_asiento_contable = $1`,
-      [id],
+       LEFT JOIN diario_contable d ON d.id_diario_contable = a.id_diario_contable AND d.id_empresa = a.id_empresa
+       WHERE a.id_asiento_contable = $1 AND a.id_empresa = $2`,
+      [id, id_empresa],
     );
     return raw[0] ? this.mapAsiento(raw[0]) : null;
   }
 
-  async findMovimientosByAsiento(asientoId: string): Promise<MovimientoContable[]> {
+  async findMovimientosByAsiento(asientoId: string, id_empresa: string): Promise<MovimientoContable[]> {
     const raw = await this.dataSource.query(
       `SELECT m.*, c.codigo AS codigo_cuenta, c.nombre AS nombre_cuenta
        FROM movimiento_contable m
        INNER JOIN cuenta_contable c ON c.id_cuenta_contable = m.id_cuenta_contable
-       WHERE m.id_asiento_contable = $1
+       INNER JOIN asiento_contable a ON a.id_asiento_contable = m.id_asiento_contable
+       INNER JOIN plan_contable p ON c.id_plan_contable = p.id_plan_contable AND p.id_empresa IN ($2, 'a0000000-0000-4000-8000-000000000001'::uuid)
+       WHERE m.id_asiento_contable = $1 AND a.id_empresa = $2
        ORDER BY m.orden ASC`,
-      [asientoId],
+      [asientoId, id_empresa],
     );
     return raw.map((r: Record<string, unknown>) => this.mapMovimiento(r));
   }

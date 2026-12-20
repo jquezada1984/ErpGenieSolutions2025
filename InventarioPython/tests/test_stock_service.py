@@ -116,31 +116,16 @@ def test_crear_cambio_masivo(mocker):
     assert sp.call_args[0][0]['p_id_empresa'] == 'emp-cm'
 
 
-def test_completar_cambio_masivo_publica_rabbit(mocker):
-    mocker.patch(
-        'services.stock_service.sp_repo.sp_cambio_masivo_completar',
-        return_value={'movimientos': [{'id': 1}]},
-    )
-    pub = mocker.patch('services.rabbit_publisher.publish_ajuste_inventario')
-    stock_service.completar_cambio_masivo('cm-1', id_empresa='emp-1', user_id='u')
-    pub.assert_called_once()
-    assert pub.call_args.kwargs['id_empresa'] == 'emp-1'
-    assert pub.call_args.kwargs['id_cambio_masivo_stock'] == 'cm-1'
+def test_completar_cambio_masivo_delega_sp_transaccional(mocker):
+    sp = mocker.patch('services.stock_service.sp_repo.sp_cambio_masivo_completar',return_value={'movimientos':[{'id':1}]})
+    assert stock_service.completar_cambio_masivo('cm-1', id_empresa='emp-1', user_id='u')['success']
+    assert sp.call_args.args[0]['p_id_cambio_masivo_stock']=='cm-1'
 
 
-def test_cerrar_inventario_publica_rabbit(mocker):
-    mocker.patch(
-        'services.stock_service.sp_repo.sp_inventario_cerrar',
-        return_value={'movimientos': [{'id': 2}]},
-    )
-    pub = mocker.patch('services.rabbit_publisher.publish_ajuste_inventario')
-    stock_service.cerrar_inventario(
-        'inv-1',
-        {'lineas': []},
-        id_empresa='emp-1',
-        user_id='u',
-    )
-    assert pub.call_args.kwargs['modulo_origen'] == 'AJUSTE_STOCK'
+def test_cerrar_inventario_delega_sp_transaccional(mocker):
+    sp = mocker.patch('services.stock_service.sp_repo.sp_inventario_cerrar',return_value={'movimientos':[{'id':2}]})
+    assert stock_service.cerrar_inventario('inv-1',{'lineas':[]},id_empresa='emp-1',user_id='u')['success']
+    assert sp.call_args.args[0]['p_id_inventario']=='inv-1'
 
 
 def test_upsert_lote(mocker):

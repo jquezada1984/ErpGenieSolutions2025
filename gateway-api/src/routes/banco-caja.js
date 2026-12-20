@@ -222,4 +222,68 @@ module.exports = async function (fastify) {
       return reply.code(status).send(err.response?.data || { error: err.message });
     }
   });
+
+  fastify.post('/conciliacion-bancaria', async (request, reply) => {
+    try {
+      const data = await bancoCajaPython.conciliarBancaria(request.body, request);
+      return reply.code(200).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { error: err.message });
+    }
+  });
+
+  fastify.post('/conciliacion-bancaria/:id/reabrir', async (request, reply) => {
+    try {
+      const data = await bancoCajaPython.reabrirConciliacion(request.params.id, request);
+      return reply.code(200).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { error: err.message });
+    }
+  });
+
+  fastify.post('/remesa', async (request, reply) => {
+    try {
+      const data = await bancoCajaPython.crearRemesa(request.body, request);
+      return reply.code(201).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { error: err.message });
+    }
+  });
+
+  fastify.post('/remesa/:id/pagos', async (request, reply) => {
+    try {
+      const data = await bancoCajaPython.agregarPagoRemesa(
+        request.params.id,
+        request.body,
+        request,
+      );
+      return reply.code(200).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { error: err.message });
+    }
+  });
+
+  fastify.post('/remesa/:id/depositar', async (request, reply) => {
+    try {
+      const data = await bancoCajaPython.depositarRemesa(request.params.id, request);
+      return reply.code(200).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { error: err.message });
+    }
+  });
+
+  fastify.post('/remesa/:id/anular', async (request, reply) => {
+    try {
+      const data = await bancoCajaPython.anularRemesa(request.params.id, request);
+      return reply.code(200).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { error: err.message });
+    }
+  });
 };

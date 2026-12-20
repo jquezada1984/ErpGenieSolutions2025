@@ -1,50 +1,68 @@
+import { useEffect } from 'react';
 import useAuth from './useAuth';
 import { Navigate, useLocation } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import Loader from '../../layouts/loader/Loader';
+import { isValidToken } from '../jwt/Jwt';
+import {
+  clearSessionAndRedirectToLogin,
+  getJwtExpMs,
+} from '../../utils/sessionAuth';
 
 const AuthGuard = ({ children }: { children: React.ReactNode }) => {
   const auth = useAuth();
   const location = useLocation();
 
+  // Sin token válido o JWT vencido → limpiar y ir a login
+  useEffect(() => {
+    if (!auth.isInitialized) return;
 
-  // Mostrar loader mientras se inicializa la autenticación
+    const token = localStorage.getItem('accessToken');
+    if (!token || !isValidToken(token)) {
+      if (auth.isAuthenticated || token) {
+        clearSessionAndRedirectToLogin(token ? 'token-invalid' : 'no-token');
+      }
+      return;
+    }
+
+    const expMs = getJwtExpMs(token);
+    if (!expMs) return;
+
+    const msLeft = expMs - Date.now();
+    if (msLeft <= 0) {
+      clearSessionAndRedirectToLogin('token-expired');
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      clearSessionAndRedirectToLogin('token-expired');
+    }, msLeft);
+
+    return () => window.clearTimeout(timer);
+  }, [auth.isInitialized, auth.isAuthenticated, location.pathname]);
+
+  // Al volver a la pestaña: si el token ya no vale → login
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!auth.isAuthenticated) return;
+      const token = localStorage.getItem('accessToken');
+      if (!token || !isValidToken(token)) {
+        clearSessionAndRedirectToLogin('token-invalid-on-focus');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [auth.isAuthenticated]);
+
   if (!auth.isInitialized) {
     return <Loader />;
   }
 
-  // Verificar si hay token válido en localStorage como respaldo
-  const hasValidToken = () => {
-    const token = localStorage.getItem('accessToken');
-    if (!token) return false;
-    
-    try {
-      const parts = token.split('.');
-      if (parts.length !== 3) return false;
-      
-      const base64Url = parts[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      
-      const decoded = JSON.parse(jsonPayload);
-      const currentTime = Date.now() / 1000;
-      const margin = 5 * 60; // 5 minutos de margen
-      
-      return decoded && decoded.exp && (decoded.exp > (currentTime + margin));
-    } catch {
-      return false;
-    }
-  };
+  const token = localStorage.getItem('accessToken');
+  const tokenOk = !!(token && isValidToken(token));
 
-  // Si no está autenticado pero hay un token válido, esperar un poco más
-  if (!auth.isAuthenticated && hasValidToken() && location.pathname !== '/auth/login') {
-    return <Loader />;
-  }
-
-  // Redirigir al login solo si realmente no está autenticado y no hay token válido
-  if (!auth.isAuthenticated && !hasValidToken() && location.pathname !== '/auth/login') {
+  if (!auth.isAuthenticated || !tokenOk) {
     return <Navigate to="/auth/login" state={{ from: location }} replace />;
   }
 

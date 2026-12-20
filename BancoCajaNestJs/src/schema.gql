@@ -13,6 +13,21 @@ type Banco {
   web: String
 }
 
+type ConciliacionBancaria {
+  created_at: DateTime
+  diferencia: Float
+  estado: String!
+  fecha_conciliacion: String
+  id_conciliacion_bancaria: ID!
+  id_cuenta_bancaria: ID!
+  id_empresa: ID!
+  id_periodo_contable: ID!
+  id_usuario_conciliacion: ID
+  saldo_banco: Float!
+  saldo_libro: Float!
+  updated_at: DateTime
+}
+
 type CuentaBancaria {
   banco: Banco
   bic_swift: String
@@ -56,6 +71,7 @@ type MovimientoBancario {
   created_at: DateTime
   cuenta: CuentaBancaria
   fecha_movimiento: String!
+  id_conciliacion_bancaria: ID
   id_cuenta_bancaria: ID!
   id_empresa: ID!
   id_movimiento_bancario: ID!
@@ -71,12 +87,39 @@ type MovimientoBancario {
 type Query {
   banco(id_banco: ID!): Banco!
   bancos(soloActivos: Boolean = true): [Banco!]!
+  conciliacionBancaria(id_cuenta_bancaria: ID!, id_empresa: ID!, id_periodo_contable: ID!): ConciliacionBancaria
+  conciliacionesBancarias(id_empresa: ID!): [ConciliacionBancaria!]!
   cuentaBancaria(id_cuenta_bancaria: ID!): CuentaBancaria!
   cuentasBancarias(id_empresa: ID): [CuentaBancaria!]!
   movimientoBancario(id_movimiento_bancario: ID!): MovimientoBancario!
   movimientosBancarios(id_cuenta_bancaria: ID!, id_empresa: ID, soloActivos: Boolean): [MovimientoBancario!]!
+  movimientosParaConciliacion(fecha_fin: String!, fecha_inicio: String!, id_cuenta_bancaria: ID!, id_empresa: ID!): [MovimientoBancario!]!
+  remesa(id_empresa: ID, id_remesa: ID!): Remesa!
+  remesas(id_empresa: ID!): [Remesa!]!
   transferenciaBancaria(id_transferencia_bancaria: ID!): TransferenciaBancaria!
   transferenciasBancarias(id_empresa: ID, soloActivos: Boolean): [TransferenciaBancaria!]!
+}
+
+type Remesa {
+  created_at: DateTime
+  created_by: ID
+  estado: String!
+  fecha: String!
+  id_cuenta_bancaria: ID!
+  id_empresa: ID!
+  id_remesa: ID!
+  numero: String!
+  pagos: [RemesaPago!]
+  total: Float!
+  updated_at: DateTime
+}
+
+type RemesaPago {
+  created_at: DateTime
+  id_pago: ID!
+  id_remesa: ID!
+  id_remesa_pago: ID!
+  remesa: Remesa
 }
 
 type TransferenciaBancaria {

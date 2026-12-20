@@ -29,10 +29,11 @@ export class ItemsService {
       .leftJoinAndSelect('item.estadoVenta', 'estadoVenta')
       .leftJoinAndSelect('item.estadoCompra', 'estadoCompra')
       .leftJoinAndSelect('item.duracionUnidad', 'duracionUnidad')
+      .leftJoinAndSelect('item.tipoItem', 'tipoItem')
       .orderBy('item.etiqueta', 'ASC');
 
     if (f.codigo_tipo_item?.trim()) {
-      qb.innerJoin('item.tipoItem', 'ticFiltr').andWhere('ticFiltr.codigo = :codigoTipoItem', {
+      qb.andWhere('tipoItem.codigo = :codigoTipoItem', {
         codigoTipoItem: f.codigo_tipo_item.trim(),
       });
     }

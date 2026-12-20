@@ -29,6 +29,16 @@ export class PermisoMenu {
   @Field()
   permitido: boolean;
 
+  /** Para armar árbol del sidebar en el cliente (sin 2º round-trip). */
+  @Field(() => ID, { nullable: true })
+  parent_id?: string;
+
+  @Field(() => Int)
+  orden: number;
+
+  @Field({ nullable: true })
+  es_clickable?: boolean;
+
   @Field(() => SeccionMenu)
   seccion: SeccionMenu;
 }

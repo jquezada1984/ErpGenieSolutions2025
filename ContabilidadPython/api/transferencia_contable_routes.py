@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from marshmallow import ValidationError
 from services import transferencia_contable_service as svc
+from services import documento_asiento_service as doc_asiento
 
 transferencia_bp = Blueprint('transferencia_bp', __name__)
 
@@ -222,3 +223,46 @@ def procesar_ajuste_inventario_route():
         return jsonify(ve.messages), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
+@transferencia_bp.route('/transferencia-contable/procesar-documento', methods=['POST', 'OPTIONS'])
+def procesar_documento_route():
+    """Endpoint interno ContabilidadWorker: asiento OD para notas, donaciones, etc."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    id_empresa = _empresa_id()
+    body = request.get_json(silent=True) or {}
+    tipo = body.get('tipo_documento') or body.get('tipo')
+    id_documento = (
+        body.get('id_documento')
+        or body.get('id_nota')
+        or body.get('id_donacion')
+        or body.get('id_prestamo')
+        or body.get('id_nomina')
+        or body.get('id_pago_vario')
+        or body.get('id_impuesto')
+    )
+    if not id_empresa:
+        return jsonify({'error': 'Falta X-Company-Id'}), 400
+    if not tipo or not id_documento:
+        return jsonify({'error': 'Faltan tipo_documento e id_documento'}), 400
+    try:
+        data = doc_asiento.procesar_documento(id_empresa, str(tipo), str(id_documento))
+        return jsonify({'success': True, **data}), 200
+    except ValidationError as ve:
+        return jsonify(ve.messages), 400
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@transferencia_bp.route('/transferencia-contable/procesar-evento', methods=['POST'])
+def procesar_evento_route():
+    from flask import g, current_app
+    from services.evento_contable_service import procesar_evento
+    try:
+        return jsonify(procesar_evento(g.empresa_contable, request.get_json(silent=True))), 200
+    except ValidationError as exc:
+        return jsonify({'success': False, 'error': exc.messages}), 400
+    except Exception:
+        current_app.logger.exception('Fallo de contabilización de evento')
+        return jsonify({'success': False, 'error': 'Fallo interno de contabilización'}), 500

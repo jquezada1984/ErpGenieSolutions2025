@@ -25,4 +25,10 @@ export class BalanceComprobacionRow {
 
   @Field(() => Float)
   saldo: number;
+
+  @Field()
+  saldo_inicial: string;
+
+  @Field()
+  saldo_final: string;
 }

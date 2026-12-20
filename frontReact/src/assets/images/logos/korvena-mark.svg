@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="KORVENA">
+  <rect width="64" height="64" rx="10" fill="#0B1220"/>
+  <path fill="#2F6BFF" d="M14 10h14l12 18 12-18h14L40 32l14 22H40L28 36 16 54H2l14-22L2 10h12z"/>
+  <circle cx="36" cy="28" r="3.2" fill="#0B1220"/>
+  <circle cx="44" cy="18" r="2.6" fill="#0B1220"/>
+  <circle cx="44" cy="38" r="2.6" fill="#0B1220"/>
+  <path stroke="#0B1220" stroke-width="2.2" stroke-linecap="round" d="M36 28L44 18M36 28L44 38"/>
+</svg>

@@ -1,700 +1,171 @@
-# ErpGenieSolutions2025
+# KORVENA — ERP GenieSolutions
 
-Sistema ERP moderno con arquitectura de microservicios, API Gateway y frontend React.
+Monorepo `ErpGenieSolutions2025`: ERP multiempresa, con frontend React, API Gateway Fastify y servicios de dominio NestJS/Python sobre PostgreSQL.
 
-## 🏗️ Arquitectura del Sistema
+**Referencia de arquitectura:** rama `Contabilidad_john`, posterior a las fases 1–5 (commit base `1b8506e`). La documentación describe el código y la configuración del repositorio, no un entorno productivo ya desplegado.
 
+## 1. Arquitectura actual
+
+```mermaid
+flowchart LR
+    U[Usuario] --> UI["frontReact / React + Vite"]
+    UI --> GW["gateway-api / Fastify :3002"]
+    GW -->|GraphQL, consultas| N["NestJS por dominio"]
+    GW -->|REST, comandos| P["Python Flask por dominio"]
+    GW -->|REST| M["MediaServiceNestJs"]
+    GW -->|REST| D["DocumentApi / FastAPI"]
+    N --> DB[("PostgreSQL compartido")]
+    P --> DB
+    M --> DB
+    M --> FS[("Archivos / volumen")]
+    D --> DB
+    DB -->|Outbox| R["Contabilidad Outbox Relay"]
+    R -->|Publicación confirmada| MQ["RabbitMQ / erp.events"]
+    MQ -->|erp.accounting| W["ContabilidadWorker"]
+    W -->|HTTP interno| CP["ContabilidadPython"]
+    CP -->|Motor SQL + Inbox| DB
+    P -->|mail.send| MQ
+    MQ -->|erp.mail| MAIL["MailWorker"]
+    MAIL --> D
+    MAIL --> SMTP["SMTP"]
 ```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Gateway API   │    │   Microservicios│
-│   React (Vite)  │◄──►│   Fastify       │◄──►│   Python + NestJS│
-│   Puerto: 3000  │    │   Puerto: 3002  │    │   Puerto: 5000/3001│
-└─────────────────┘    └─────────────────┘    └─────────────────┘
+
+La separación lectura/escritura es una **convención por dominio** (parecida a CQRS), no una separación de bases de datos ni event sourcing. NestJS usa GraphQL/Apollo y TypeORM para las consultas; también existen excepciones como autenticación y contacto. Python Flask gestiona comandos y reglas de negocio. El gateway centraliza el enrutamiento REST y GraphQL; no es una federación GraphQL con composición de esquemas. La aplicación de negocio no debe conectarse directamente a los servicios internos o PostgreSQL desde el navegador.
+
+PostgreSQL es la fuente de verdad: los servicios comparten datos relacionales, funciones y transacciones. El Outbox depende de esa misma base, no de una base separada. MongoDB no está en los Compose y no interviene en la contabilidad; podría evaluarse en el futuro para información documental de esquema flexible, con retención y acceso propios.
+
+## 2. Inventario de servicios
+
+Los puertos son los configurados por Compose (host → contenedor, si difieren). **Dev** = `docker-compose.dev.yml`; **Prod** = `docker-compose.yml`. La presencia en un archivo no acredita que esté funcionando en producción.
+
+| Servicio / documentación | Función | Puerto | Compose |
+|---|---|---|---|
+| [frontReact](frontReact/README.md) | UI React, Apollo, REST | 3000 → 3000 dev / 80 prod | Dev + Prod |
+| [gateway-api](gateway-api/README.md) | API Gateway Fastify | 3002 | Dev + Prod |
+| [InicioNestJs](InicioNestJs/README.md) | Login, JWT, lectura de empresas, usuarios, catálogos | 3001 | Dev + Prod |
+| [InicioPython](InicioPython/README.md) | Escritura de configuración, empresas, sucursales y usuarios | 5003 → 5000 dev / 5000 prod | Dev + Prod |
+| [MenuNestJs](MenuNestJs/README.md) | Menú y permisos por perfil | 3003 | Dev + Prod |
+| [TerceroNestJs](TerceroNestJs/README.md) | Consulta terceros, socios y contactos | 3006 → 3001 | Dev + Prod |
+| [TerceroPython](TerceroPython/README.md) | Gestión de terceros, socios y contactos | 3004 | Dev + Prod |
+| [ContabilidadNestJs](ContabilidadNestJs/README.md) | Consultas contables, reportes, libro mayor | 3005 | Dev + Prod |
+| [ContabilidadPython](ContabilidadPython/README.md) | Motor, configuración, asientos, cierre, Inbox | 5002 | Dev + Prod |
+| [FinancieroNestJs](FinancieroNestJs/README.md) | Lectura de facturas, pagos y documentos financieros | 3007 | Dev + Prod |
+| [FinancieroPython](FinancieroPython/README.md) | Facturas, pagos, documentos y eventos Outbox | 5001 | Dev + Prod |
+| [MediaServiceNestJs](MediaServiceNestJs/README.md) | Archivos, directorios, metadatos | 3010 | Solo Prod |
+| [ItemNestJs](ItemNestJs/README.md) | Consultas de productos, servicios y catálogos | 3011 | Dev + Prod |
+| [ItemPython](ItemPython/README.md) | Escritura de ítems y clasificaciones | 3012 | Dev + Prod |
+| [InventarioNestJs](InventarioNestJs/README.md) | Almacenes, stock, kardex, lecturas inventario | 3013 | Dev + Prod |
+| [InventarioPython](InventarioPython/README.md) | Stock, inventarios físicos, movimientos y ajustes Outbox | 3014 | Dev + Prod |
+| [BancoCajaPython](BancoCajaPython/README.md) | Operaciones bancarias y caja | 3015 | Solo Prod |
+| [BancoCajaNestJs](BancoCajaNestJs/README.md) | Consulta bancos, cuentas, movimientos, conciliación | 3016 | Dev + Prod |
+| [GastoNestJs](GastoNestJs/README.md) | Lectura categorías y gastos | 3017 interno | Solo Prod |
+| [GastoPython](GastoPython/README.md) | Escritura gastos y detalle | 3018 interno | Solo Prod |
+| [ComercialNestJs](ComercialNestJs/README.md) | Lectura pedidos a proveedores y recepciones | 3019 | Dev + Prod |
+| [ComercialPython](ComercialPython/README.md) | Comandos pedidos a proveedores y recepciones | 3020 | Dev + Prod |
+| [DocumentApi](DocumentApi/README.md) | PDF de documentos y reportes | 5010 | Solo Dev |
+| [MailWorker](MailWorker/README.md) | Consumo de correo y envío SMTP | Sin HTTP | Solo Dev |
+| [ContabilidadWorker](ContabilidadWorker/README.md) | Consumo de eventos de contabilización | Sin HTTP | Dev + Prod |
+| [Outbox Relay](ContabilidadWorker/README.md#relay-outbox) | Publicación de eventos persistidos | Sin HTTP | Dev + Prod |
+| RabbitMQ | Broker de mensajes | 5672 / 15672 dev (loopback) | Local Dev; externo en Prod |
+| PostgreSQL | Base de datos externa | Según configuración | Externo |
+
+En desarrollo no están declarados Media, BancoCajaPython ni los servicios de Gastos; algunas rutas del gateway necesitan estos destinos adicionales. En producción no están declarados DocumentApi ni MailWorker, y el broker es externo. No asumir paridad entre perfiles. Revisar `ports`, `environment`, `env_file` y destinos del gateway en los Compose antes de levantar.
+
+El directorio `React/` contiene plantillas/recursos de referencia; la aplicación desplegable es `frontReact/`.
+
+## 3. Flujos de negocio
+
+### Síncrono: lectura y escritura
+
+1. La UI llama a `/graphql` para consultar o a `/api/*` para operar, adjuntando JWT y empresa efectiva.
+2. Fastify selecciona el servicio del dominio; para determinados GET actúa como fachada sobre GraphQL.
+3. Nest lee PostgreSQL. Python valida el comando, opera dentro de una transacción y devuelve el resultado de la operación de origen.
+4. La UI refresca los datos. Las tareas contables asíncronas pueden continuar pendientes después de la respuesta; no confundir documento validado con asiento confirmado.
+
+### Asíncrono: contabilización automática (fases 1–5)
+
+```mermaid
+sequenceDiagram
+    participant F as Financiero / Inventario Python
+    participant PG as PostgreSQL
+    participant R as Outbox Relay
+    participant Q as RabbitMQ
+    participant W as ContabilidadWorker
+    participant C as ContabilidadPython
+    F->>PG: Documento + fn_contab_encolar_evento (misma TX)
+    PG-->>F: COMMIT
+    R->>PG: Leer pendiente FOR UPDATE SKIP LOCKED
+    R->>Q: Publicar evento v1 persistente
+    Q-->>R: Publisher confirm
+    R->>PG: Marcar publicado
+    Q->>W: Entrega manual
+    W->>C: procesar-evento (token interno)
+    C->>PG: Validar Outbox, motor + origen + Inbox
+    PG-->>C: COMMIT
+    C-->>W: success / duplicado
+    W->>Q: ACK
 ```
 
-### **Componentes:**
+- Eventos: facturas cliente/proveedor, pagos, notas, donaciones, préstamo (alta/cancelación), nómina, pagos varios, impuestos y ajustes de inventario.
+- Identidad: UUID de evento más clave de origen y empresa. Entrega al menos una vez, no entrega exactamente una vez; la aplicación evita efectos duplicados.
+- Relay: confirmación y publicación obligatoriamente enrutable; si no hay confirmación queda pendiente. Worker: reintentos 10/60/300 s, después DLQ; ACK tras commit de Inbox o reenvío confirmado.
+- Mensajes antiguos sin versión: identificador determinista. No se realiza backfill automático de documentos históricos.
+- Control de período, partida doble, numeración, origen, reversos y auditoría están en PostgreSQL. Cierre mensual bloquea el período; cierre anual administrativo SQL liquida cuentas nominales con cuenta patrimonial y diario explícitos.
+- Correo conserva su flujo independiente `mail.send`; no comparte Inbox contable y no tiene la misma garantía de recuperación.
 
-- **Frontend React** (`frontReact/`) - Interfaz de usuario moderna
-- **Gateway API** (`gateway-api/`) - API Gateway centralizado (Fastify)
-- **Microservicio Python** (`InicioPython/`) - Gestión de base de datos (Flask)
-- **Backend NestJS** (`InicioNestJs/`) - API GraphQL (NestJS)
+[Detalle de fases 3–5, migraciones, reintentos y runbook](docs/auditoria/FASES_3_4_5_CONTABILIDAD.md).
 
-**Documentación:** índice en [`docs/README.md`](docs/README.md); arquitectura en [`docs/ARQUITECTURA_ERP_GENIE_SOLUTIONS_2025.md`](docs/ARQUITECTURA_ERP_GENIE_SOLUTIONS_2025.md).
+## 4. Seguridad y decisiones de diseño
 
----
+- JWT y `scope_acceso` EMPRESA/GLOBAL. Los servicios deben verificar empresa/usuario efectivos; no basta esconder controles del frontend. Ver [regla de empresa](.cursor/rules/multiempresa-scope.mdc).
+- Contabilidad verifica JWT en la API/guard y usa `X-Accounting-Worker-Token` exclusivo para rutas internas del worker; dichas rutas no son API pública del gateway.
+- Por convención, nuevos accesos a PostgreSQL desde Python/C# deben usar SP/funciones nombradas; el código existente contiene ORM y SQL parametrizado, incluidos relay/Inbox. Es una desviación documentada que requiere refactorización explícita, no se oculta como cumplimiento completo. NestJS usa TypeORM y funciones SQL para consultas complejas.
+- Mantener roles de aplicación/migración separados, red interna, secretos por entorno y permisos mínimos. No publicar puertos internos abiertamente en producción sin controles de red. Rotar credenciales previamente expuestas; no copiarlas en documentación.
+- Los catálogos de IVA, cuentas y diarios se configuran por reglas del dominio; no inferir tasas ni cumplimiento contable/fiscal automáticamente.
 
-## 📋 Requisitos del Sistema
+## 5. Desarrollo y despliegue
 
-### **Software Requerido:**
-- **Docker** 20.10+ (contenedorización)
-- **Docker Compose** 2.0+ (orquestación)
-- **Git** (control de versiones)
+Requisitos: Docker + Compose v2, Git, PostgreSQL externo y configuración del broker. Para ejecución local por servicio, revisar su Dockerfile/requirements (por ejemplo, Node.js 20 en gateway y frontend, Python 3.12 en ContabilidadPython).
 
-### **Base de Datos:**
-- **PostgreSQL** - Servicio externo (configurar DATABASE_URL)
-- **SQLite** - Para desarrollo local (opcional)
-
----
-
-## 🚀 Instalación y Configuración
-
-### **1. Clonar el Repositorio**
 ```bash
 git clone https://github.com/jquezada1984/ErpGenieSolutions2025.git
 cd ErpGenieSolutions2025
-```
-
----
-
-## 🐳 **Ejecución con Docker**
-
-### **Requisitos:**
-- **Docker** 20.10+
-- **Docker Compose** 2.0+
-
-### **Inicio Rápido:**
-
-#### **Opción 1: Scripts (Windows, desarrollo con Docker)**
-
-| Acción | Script |
-|--------|--------|
-| Construir imágenes si hace falta e iniciar todo el stack | `docker-dev-up.bat` |
-| Detener contenedores | `docker-dev-down.bat` |
-| Reiniciar (down + up, sin rebuild) | `docker-dev-restart.bat` |
-
-Reconstrucción forzada sin caché (cuando cambian Dockerfiles a fondo):
-
-```bash
-docker compose -f docker-compose.dev.yml build --no-cache
-docker compose -f docker-compose.dev.yml up -d
-```
-
-#### **Opción 2: Comandos Docker**
-
-##### **Desarrollo (`docker-compose.dev.yml`):**
-```bash
+git switch Contabilidad_john
+cp env.example .env
+# Completar .env y env_file de cada servicio con valores de desarrollo autorizados.
+# Revisar configuración antes de iniciar:
+docker compose -f docker-compose.dev.yml config --services
 docker compose -f docker-compose.dev.yml up -d --build
-docker compose -f docker-compose.dev.yml logs -f
+docker compose -f docker-compose.dev.yml ps
+# Consultar salud del gateway (los servicios no incluidos pueden aparecer no disponibles).
+curl http://localhost:3002/api/health
+docker compose -f docker-compose.dev.yml logs -f contabilidad-worker contabilidad-outbox
 docker compose -f docker-compose.dev.yml down
 ```
 
-##### **Producción (`docker-compose.yml`):**
-```bash
-docker compose up --build -d
-docker compose logs -f
-docker compose down
-```
+Variables críticas: `DATABASE_URL`, `ACCOUNTING_OUTBOX_DATABASE_URL` (misma base PostgreSQL), `JWT_SECRET_KEY`, `CONTABILIDAD_WORKER_TOKEN`, `RABBITMQ_URL`, credenciales RabbitMQ dev y `VITE_GATEWAY_URL` accesible desde el navegador. El Compose dev usa un volumen persistente para RabbitMQ y exige configuración explícita; no usar `down -v` si deben preservarse mensajes/datos. Windows: `docker-dev-up.bat`, `docker-dev-down.bat`, `docker-dev-restart.bat`.
 
----
+Si hay problemas de puertos, comprobar `docker compose ... ps` y qué proceso ocupa el puerto; ante fallos de dependencia, revisar logs y reconstruir solo el servicio afectado. El profile dev usa montajes de código y comandos de hot reload. Más comandos en [Docker Development](docs/DOCKER_DEVELOPMENT.md), teniendo en cuenta las diferencias de perfiles descritas arriba.
 
-## 🐳 **Creación de Contenedores Docker**
+**Producción:** NO ejecutar una actualización del stack solamente porque exista código nuevo. Antes de migrar, seguir [el procedimiento controlado](docs/auditoria/FASES_3_4_5_CONTABILIDAD.md) y asegurar backups, credenciales, homologación y autorización. Aplicar migraciones faltantes según el esquema y en orden (14–19 de Contabilidad después de sus dependencias); no reaplicar 14–17 encima de 19. PostgreSQL y RabbitMQ son servicios externos del perfil de producción.
 
-### **Paso a Paso - Primera Vez:**
+## 6. Pruebas y estado
 
-#### **1. Configurar Variables de Entorno:**
-```bash
-# Copiar archivo de ejemplo
-cp env.example .env
+- Fases 1–2: regresión de integridad y motor (SQL).
+- Fases 3–4: implementadas; pruebas PostgreSQL sintéticas verificaron rollback, idempotencia concurrente, saldos y cierre.
+- Fase 5: unitarias, builds React/NestJS, integración PostgreSQL y workflow `.github/workflows/contabilidad-fases345.yml`; RabbitMQ real, homologación del esquema completo, permisos, navegación y carga siguen pendientes de confirmación. No se afirma que CI esté verde sin consultar una ejecución.
+- No hubo despliegue ni migración productiva al publicar las fases. La actualización de estos README es únicamente documental.
 
-# Editar con tu configuración de base de datos
-# DATABASE_URL=postgresql://usuario:password@servidor:5432/erp_database
-```
+## 7. Documentación
 
-#### **2. Construir Contenedores:**
+- [Índice técnico y funcional](docs/README.md).
+- [Mapa de dominios y README por servicio](arquitectura/README.md).
+- [Arquitectura general anterior](docs/ARQUITECTURA_ERP_GENIE_SOLUTIONS_2025.md) (consultar este README para el estado posterior a fases 1–5).
+- [Fase 1: integridad](docs/auditoria/FASE_1_INTEGRIDAD_CONTABLE_SEGURIDAD.md), [Fase 2: motor](docs/auditoria/FASE_2_MOTOR_CONTABILIZACION.md), [Fases 3–5](docs/auditoria/FASES_3_4_5_CONTABILIDAD.md).
+- [Pruebas del ERP](docs/TESTING.md), [reglas del proyecto](.cursor/rules/erp-arquitectura-modulos.mdc) y [contrato SP](docs/ACCESO_BD_SOLO_SP.md).
 
-##### **Para Desarrollo (con Hot-Reload):**
-```bash
-# Construir imágenes de desarrollo
-docker-compose -f docker-compose.dev.yml build
+Referencias funcionales (no implementaciones equivalentes ni certificaciones): [Dolibarr, partida doble](https://wiki.dolibarr.org/index.php/Module_Accounting_Advanced), [Odoo, cierre](https://www.odoo.com/documentation/17.0/es/applications/finance/accounting/reporting/year_end.html) y [Contífico, cierre de período](https://contifico.portaldeclientes.siigo.ec/basedeconocimiento/cerrar-periodo-contable/). Referencias técnicas: [React](https://react.dev/), [Python JSON](https://docs.python.org/3/library/json.html), [PostgreSQL](https://www.postgresql.org/docs/current/), [RabbitMQ confirmations](https://www.rabbitmq.com/docs/confirms), [MongoDB data modeling](https://www.mongodb.com/docs/manual/data-modeling/).
 
-# O construir e iniciar en un solo comando
-docker-compose -f docker-compose.dev.yml up --build -d
-```
+## 8. Soporte y mantenimiento
 
-##### **Para Producción:**
-```bash
-# Construir imágenes de producción
-docker-compose build
-
-# O construir e iniciar en un solo comando
-docker-compose up --build -d
-```
-
-#### **3. Verificar Contenedores:**
-```bash
-# Ver estado de todos los contenedores
-docker-compose ps
-
-# Ver logs de un servicio específico
-docker-compose logs -f python-service
-
-# Ver logs de todos los servicios
-docker-compose logs -f
-```
-
-### **Comandos de Gestión de Contenedores:**
-
-#### **Construir Contenedores:**
-
-##### **Desarrollo (con Hot-Reload):**
-```bash
-# Construir todos los servicios de desarrollo
-docker-compose -f docker-compose.dev.yml build
-
-# Construir un servicio específico
-docker-compose -f docker-compose.dev.yml build python-service
-
-# Forzar reconstrucción (sin cache)
-docker-compose -f docker-compose.dev.yml build --no-cache
-```
-
-##### **Producción:**
-```bash
-# Construir todos los servicios de producción
-docker-compose build
-
-# Construir un servicio específico
-docker-compose build python-service
-
-# Forzar reconstrucción (sin cache)
-docker-compose build --no-cache
-```
-
-#### **Iniciar/Detener Contenedores:**
-
-##### **Desarrollo (con Hot-Reload):**
-```bash
-# Iniciar todos los servicios de desarrollo
-docker-compose -f docker-compose.dev.yml up -d
-
-# Iniciar un servicio específico
-docker-compose -f docker-compose.dev.yml up -d python-service
-
-# Detener todos los servicios
-docker-compose -f docker-compose.dev.yml down
-
-# Detener y eliminar volúmenes
-docker-compose -f docker-compose.dev.yml down -v
-```
-
-##### **Producción:**
-```bash
-# Iniciar todos los servicios de producción
-docker-compose up -d
-
-# Iniciar un servicio específico
-docker-compose up -d python-service
-
-# Detener todos los servicios
-docker-compose down
-
-# Detener y eliminar volúmenes
-docker-compose down -v
-```
-
-#### **Gestión de Contenedores:**
-```bash
-# Ver contenedores en ejecución
-docker-compose ps
-
-# Reiniciar un servicio
-docker-compose restart python-service
-
-# Reiniciar todos los servicios
-docker-compose restart
-
-# Ver uso de recursos
-docker stats
-```
-
-### **Servicios Disponibles:**
-- **Frontend React:** http://localhost:3000
-- **Gateway API:** http://localhost:3002
-- **Python Service:** http://localhost:5000
-- **NestJS Service:** http://localhost:3001
-- **Menu Service:** http://localhost:3003
-
----
-
-## 🔥 **Hot-Reload para Desarrollo**
-
-### **¿Qué es Hot-Reload?**
-El Hot-Reload permite que los cambios en tu código se reflejen automáticamente en los contenedores sin necesidad de reconstruirlos.
-
-### **Configuración de Hot-Reload:**
-
-#### **Archivos que se actualizan automáticamente:**
-- ✅ **Python Service** - Cambios en `InicioPython/`
-- ✅ **NestJS Service** - Cambios en `InicioNestJs/`
-- ✅ **Menu Service** - Cambios en `MenuNestJs/`
-- ✅ **Gateway API** - Cambios en `gateway-api/`
-- ✅ **Frontend React** - Cambios en `frontReact/`
-
-#### **Comandos para Desarrollo con Hot-Reload:**
-```bash
-# Iniciar en modo desarrollo (con hot-reload)
-docker-compose -f docker-compose.dev.yml up -d
-
-# Ver logs en tiempo real
-docker-compose -f docker-compose.dev.yml logs -f
-
-# Reiniciar un servicio específico
-docker-compose -f docker-compose.dev.yml restart python-service
-```
-
-### **Flujo de Desarrollo:**
-1. **Iniciar servicios en modo desarrollo**
-2. **Editar código** en tu editor
-3. **Los cambios se reflejan automáticamente** en el contenedor
-4. **Ver resultados** en el navegador/servicio
-
----
-
-## 🔧 Configuración de Base de Datos
-
-### **Base de Datos Externa:**
-El sistema se conecta a una base de datos PostgreSQL externa. Configura la variable `DATABASE_URL` antes de iniciar los servicios.
-
-### **Estructura Completa de Empresa:**
-
-La entidad empresa incluye todos los campos del esquema PostgreSQL:
-
-#### **Campos Básicos:**
-- `nombre`, `ruc`, `direccion`, `telefono`, `email`, `estado`
-- `codigo_postal`, `poblacion`, `movil`, `fax`, `web`
-- `logo`, `logotipo_cuadrado`, `nota`
-- `sujeto_iva`, `fiscal_year_start_month`, `fiscal_year_start_day`
-
-#### **Relaciones:**
-- `id_moneda` → Tabla `moneda`
-- `id_pais` → Tabla `pais`
-- `id_provincia` → Tabla `provincia`
-
-#### **Entidades Relacionadas:**
-- **empresa_identificacion**: Información fiscal y legal
-- **empresa_red_social**: Redes sociales de la empresa
-- **empresa_horario_apertura**: Horarios de apertura
-
-### **Configuración de Variables de Entorno:**
-
-#### **Crear archivo .env:**
-```bash
-cp env.example .env
-```
-
-#### **Editar .env con tu configuración:**
-```env
-# Para PostgreSQL externo:
-DATABASE_URL=postgresql://usuario:password@servidor-externo:5432/erp_database
-
-# Para SQLite local (desarrollo):
-# DATABASE_URL=sqlite:///app/data/database.db
-
-# JWT: definir valores aleatorios largos (p. ej. openssl rand -base64 48); sin valores de ejemplo en código
-JWT_SECRET_KEY=
-JWT_SECRET=
-```
-
-### **Comandos de Base de Datos con Docker:**
-
-#### **Insertar Datos Maestros:**
-```bash
-docker-compose exec python-service python insert_master_data.py
-```
-
-#### **Probar Empresa Completa:**
-```bash
-docker-compose exec python-service python test_empresa_completa.py
-```
-
-#### **Aplicar Migración de Email Único:**
-```bash
-docker-compose exec python-service python apply_email_unique.py
-```
-
-#### **Verificar Conexión:**
-```bash
-docker-compose exec python-service python test_connection.py
-```
-
----
-
-## 📡 Endpoints Disponibles
-
-### **Gateway API (Puerto 3002):**
-- `GET /gateway/empresas` - Listar empresas
-- `GET /gateway/empresas/:id` - Obtener empresa
-- `POST /gateway/empresas` - Crear empresa
-- `PUT /gateway/empresas/:id` - Actualizar empresa
-- `DELETE /gateway/empresas/:id` - Eliminar empresa
-- `GET /gateway/health` - Health check
-- `POST /graphql` - Proxy GraphQL
-
-### **Microservicio Python (Puerto 5000):**
-
-#### **Empresas:**
-- `GET /api/empresa` - Listar empresas
-- `GET /api/empresa/:id` - Obtener empresa
-- `POST /api/empresa` - Crear empresa
-- `PUT /api/empresa/:id` - Actualizar empresa
-- `DELETE /api/empresa/:id` - Eliminar empresa
-
-#### **Entidades Maestras:**
-- `GET /api/pais` - Listar países
-- `GET /api/pais/:id` - Obtener país
-- `POST /api/pais` - Crear país
-- `GET /api/moneda` - Listar monedas
-- `GET /api/moneda/:id` - Obtener moneda
-- `POST /api/moneda` - Crear moneda
-- `GET /api/provincia` - Listar provincias
-- `GET /api/provincia/:id` - Obtener provincia
-- `POST /api/provincia` - Crear provincia
-- `GET /api/tipo-entidad` - Listar tipos de entidad comercial
-- `GET /api/tipo-entidad/:id` - Obtener tipo de entidad
-- `POST /api/tipo-entidad` - Crear tipo de entidad
-- `GET /api/red-social` - Listar redes sociales
-- `GET /api/red-social/:id` - Obtener red social
-- `POST /api/red-social` - Crear red social
-
-- `GET /health` - Health check
-
-### **NestJS GraphQL (Puerto 3001):**
-- `POST /graphql` - API GraphQL
-
----
-
-## 🎨 Características del Frontend
-
-### **Sistema de Errores en Español:**
-- ✅ Traducción automática de errores
-- ✅ Componente ErrorAlert reutilizable
-- ✅ Iconos y colores apropiados por tipo de error
-- ✅ Mensajes específicos para duplicados (RUC, email)
-
-### **Validaciones:**
-- ✅ RUC único (11 dígitos)
-- ✅ Email único y válido
-- ✅ Campos obligatorios
-- ✅ Validación en tiempo real
-
-### **Componentes:**
-- ✅ Gestión de empresas (CRUD)
-- ✅ Sistema de autenticación
-- ✅ Interfaz responsive
-- ✅ Tema claro/oscuro
-
----
-
-## 🐛 Solución de Problemas
-
-### **Ver Estado de Contenedores:**
-```bash
-# Ver todos los contenedores
-docker-compose ps
-
-# Ver logs de un servicio específico
-docker-compose logs -f python-service
-
-# Ver logs de todos los servicios
-docker-compose logs -f
-```
-
-### **Reiniciar Servicios:**
-```bash
-# Reiniciar un servicio específico
-docker-compose restart python-service
-
-# Reiniciar todos los servicios
-docker-compose restart
-
-# Reconstruir y reiniciar
-docker-compose up --build -d
-```
-
-### **Problemas de Base de Datos:**
-```bash
-# Verificar conexión
-docker-compose exec python-service python test_connection.py
-
-# Verificar variables de entorno
-docker-compose exec python-service env | grep DATABASE_URL
-```
-
-### **Limpiar Sistema Docker:**
-```bash
-# Detener y eliminar contenedores
-docker-compose down
-
-# Eliminar volúmenes (CUIDADO: borra datos)
-docker-compose down -v
-
-# Limpiar imágenes no utilizadas
-docker system prune -a
-
-# Ver uso de recursos
-docker stats
-```
-
-### **Problemas de Puerto en Uso:**
-```bash
-# Ver qué está usando un puerto
-netstat -ano | findstr :3002
-
-# Detener contenedores que usan el puerto
-docker-compose down
-```
-
-### **Problemas de Dependencias (npm):**
-```bash
-# Si hay conflictos de dependencias en el frontend
-# Los Dockerfiles ya incluyen --legacy-peer-deps
-
-# Para reconstruir solo el frontend
-docker-compose build --no-cache frontend
-
-# Para desarrollo, reconstruir frontend
-docker-compose -f docker-compose.dev.yml build --no-cache frontend
-```
-
-### **Problemas de Versiones de Node.js:**
-```bash
-# Si hay errores de versión de Node.js (requiere Node 20+)
-# Los Dockerfiles ya están actualizados a Node.js 20
-
-# Para limpiar cache y reconstruir
-docker-compose build --no-cache
-
-# Para desarrollo
-docker-compose -f docker-compose.dev.yml build --no-cache
-```
-
-### **Problemas de Dependencias Faltantes (TypeScript):**
-```bash
-# Si hay errores de módulos no encontrados (@nestjs/axios, @nestjs/jwt, etc.)
-# Los Dockerfiles instalan TODAS las dependencias (incluyendo devDependencies)
-
-# Para reconstruir con todas las dependencias
-docker-compose -f docker-compose.dev.yml build --no-cache nestjs-service
-docker-compose -f docker-compose.dev.yml build --no-cache menu-service
-```
-
-### **Problemas de Compilación Nativa:**
-```bash
-# Si hay errores de compilación nativa (msnodesqlv8, etc.)
-# Los Dockerfiles ya incluyen python3, make, g++
-# La dependencia msnodesqlv8 se elimina automáticamente durante la construcción
-
-# Para reconstruir con dependencias del sistema
-docker-compose build --no-cache nestjs-service
-docker-compose build --no-cache menu-service
-```
-
-### **Problemas con msnodesqlv8 (SQL Server):**
-```bash
-# Si hay errores con msnodesqlv8 (requiere SQL Server ODBC)
-# El Dockerfile elimina automáticamente esta dependencia
-# Solo se usa PostgreSQL en este proyecto
-
-# Para verificar que se eliminó correctamente
-docker-compose exec nestjs-service npm list msnodesqlv8
-```
-
-### **Problemas de Hot-Reload:**
-```bash
-# Si los cambios no se reflejan automáticamente
-# Verificar que estés usando el modo desarrollo
-docker-compose -f docker-compose.dev.yml up -d
-
-# Reiniciar un servicio específico
-docker-compose -f docker-compose.dev.yml restart frontend
-```
-
----
-
-## 📚 Documentación Adicional
-
-- **Índice del ERP:** [`docs/README.md`](docs/README.md)
-- **Arquitectura global:** [`docs/ARQUITECTURA_ERP_GENIE_SOLUTIONS_2025.md`](docs/ARQUITECTURA_ERP_GENIE_SOLUTIONS_2025.md)
-- **Arquitectura CORS:** `ARQUITECTURA_CORS.md`
-- **Gateway API:** `gateway-api/README.md`
-- **Microservicio Python:** `InicioPython/README.md`
-- **Frontend React:** `frontReact/README.md`
-
----
-
-## 🧪 Testing
-
-### **Probar Sistema de Errores:**
-1. Intentar crear empresa con RUC duplicado
-2. Intentar crear empresa con email duplicado
-3. Verificar mensajes en español
-
-### **Probar API Gateway:**
-```bash
-# Verificar salud del gateway
-curl http://localhost:3002/gateway/health
-
-# Listar empresas
-curl http://localhost:3002/gateway/empresas
-
-# Verificar todos los servicios
-docker-compose ps
-```
-
-### **Ejecutar Tests con Docker:**
-```bash
-# Ejecutar tests de Python
-docker-compose exec python-service python test_empresa_completa.py
-
-# Verificar conexión a base de datos
-docker-compose exec python-service python test_connection.py
-
-# Insertar datos de prueba
-docker-compose exec python-service python insert_master_data.py
-```
-
----
-
-## 🤝 Contribución
-
-1. Fork el repositorio
-2. Crear rama feature (`git checkout -b feature/nueva-funcionalidad`)
-3. Commit cambios (`git commit -am 'Agregar nueva funcionalidad'`)
-4. Push a la rama (`git push origin feature/nueva-funcionalidad`)
-5. Crear Pull Request
-
----
-
-## 📄 Licencia
-
-Este proyecto está bajo la Licencia MIT. Ver `LICENSE` para más detalles.
-
----
-
-## 📞 Soporte
-
-- **Issues:** [GitHub Issues](https://github.com/jquezada1984/ErpGenieSolutions2025/issues)
-- **Documentación:** Revisar README de cada componente
-- **Equipo:** Contactar al equipo de desarrollo
-
----
-
-## 🐳 **Configuración Docker Detallada**
-
-### **Estructura de Dockerfiles:**
-
-#### **Microservicio Python (Flask):**
-- **Imagen base:** `python:3.13.5-slim`
-- **Puerto:** 5000
-- **Dependencias:** Flask, SQLAlchemy, CORS, JWT
-
-#### **Gateway API (Fastify):**
-- **Imagen base:** `node:20-alpine`
-- **Puerto:** 3002
-- **Dependencias:** Fastify, CORS, Axios
-
-#### **Backend NestJS (GraphQL):**
-- **Imagen base:** `node:20-alpine`
-- **Puerto:** 3001
-- **Dependencias:** NestJS, GraphQL, TypeORM
-
-#### **Frontend React (Vite):**
-- **Imagen base:** `node:20-alpine` (build) + `nginx:alpine` (production)
-- **Puerto:** 3000
-- **Servidor:** Nginx
-
-#### **MenuNestJs:**
-- **Imagen base:** `node:20-alpine`
-- **Puerto:** 3003
-- **Dependencias:** NestJS, GraphQL
-
-### **Proceso de Construcción de Imágenes:**
-
-#### **Construir Todas las Imágenes:**
-```bash
-# Construir todas las imágenes Docker
-docker-compose build
-
-# Construir con verbose (ver detalles)
-docker-compose build --progress=plain
-
-# Construir sin usar cache
-docker-compose build --no-cache
-```
-
-#### **Construir Imagen Específica:**
-```bash
-# Construir solo Python service
-docker-compose build python-service
-
-# Construir solo Frontend
-docker-compose build frontend
-
-# Construir solo Gateway
-docker-compose build gateway-api
-```
-
-#### **Ver Imágenes Construidas:**
-```bash
-# Ver todas las imágenes Docker
-docker images
-
-# Ver imágenes del proyecto
-docker images | grep erp
-
-# Ver tamaño de imágenes
-docker images --format "table {{.Repository}}\t{{.Tag}}\t{{.Size}}"
-```
-
-### **Comandos Docker Útiles:**
-
-```bash
-# Ver estado de contenedores
-docker-compose ps
-
-# Ver logs de un servicio específico
-docker-compose logs -f python-service
-
-# Reconstruir un servicio específico
-docker-compose up --build python-service
-
-# Ejecutar comandos en un contenedor
-docker-compose exec python-service python insert_master_data.py
-
-# Limpiar sistema Docker
-docker system prune -a
-
-# Ver uso de recursos
-docker stats
-```
-
-### **Variables de Entorno Docker:**
-
-```env
-# Base de datos (servicio externo)
-DATABASE_URL=postgresql://usuario:password@servidor-externo:5432/erp_database
-
-# Servicios (configurados automáticamente)
-PYTHON_SERVICE_URL=http://python-service:5000
-NESTJS_SERVICE_URL=http://nestjs-service:3001
-MENU_SERVICE_URL=http://menu-service:3003
-GATEWAY_PORT=3002
-
-# CORS
-CORS_ORIGIN=http://localhost:3000,http://localhost:5173
-CORS_ORIGINS=http://localhost:3000,http://localhost:3002,http://localhost:5173
-
-# JWT (obligatorio; mismos criterios que arriba)
-JWT_SECRET_KEY=
-JWT_SECRET=
-```
-
-### **Volúmenes Docker:**
-- `python_data`: Datos de SQLite (si se usa)
-
-### **Red Docker:**
-- `erp-network`: Red interna para comunicación entre servicios
-
----
-
-**¡Disfruta desarrollando con ErpGenieSolutions2025! 🚀**
+Registrar problemas en [GitHub Issues](https://github.com/jquezada1984/ErpGenieSolutions2025/issues), especificando rama/commit, servicio, perfil Compose, pasos de reproducción y logs **sin secretos ni datos personales**. Ante cambios de contrato, actualizar el README del servicio, el mapa del ERP y las pruebas relacionadas.

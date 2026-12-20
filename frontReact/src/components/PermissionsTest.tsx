@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Card, CardBody, CardTitle, Alert, Badge, Spinner } from 'reactstrap';
-import { usePermissions } from './authGurad/usePermissions';
+import { usePermissions } from './authGurad/PermissionsProvider';
 import useAuth from './authGurad/useAuth';
 
 const PermissionsTest: React.FC = () => {

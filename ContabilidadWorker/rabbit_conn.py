@@ -12,6 +12,7 @@ def amqp_params(url: str) -> pika.URLParameters:
     params.retry_delay = 2
     params.socket_timeout = 8
     params.blocked_connection_timeout = 30
+    params.heartbeat = 300
     host = params.host
     try:
         infos = socket.getaddrinfo(host, int(params.port or 5672), socket.AF_INET, socket.SOCK_STREAM)

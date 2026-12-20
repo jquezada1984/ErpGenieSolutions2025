@@ -30,6 +30,27 @@ describe('ItemsResolver', () => {
     );
   });
 
+  it('itemsListado propaga codigo_tipo_item y filtros', async () => {
+    itemsService.listado.mockResolvedValue([]);
+    await resolver.itemsListado(
+      'emp-1',
+      'REF',
+      'Etiqueta',
+      null,
+      null,
+      null,
+      'SERVICE',
+    );
+    expect(itemsService.listado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id_empresa: 'emp-1',
+        producto_ref: 'REF',
+        etiqueta: 'Etiqueta',
+        codigo_tipo_item: 'SERVICE',
+      }),
+    );
+  });
+
   it('itemsListado sin empresa pasa undefined', async () => {
     itemsService.listado.mockResolvedValue([]);
     await resolver.itemsListado(undefined);
@@ -38,3 +59,4 @@ describe('ItemsResolver', () => {
     );
   });
 });
+

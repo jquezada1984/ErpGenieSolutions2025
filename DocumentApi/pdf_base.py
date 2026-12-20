@@ -63,7 +63,7 @@ def dibujar_cabecera_empresa(c: canvas.Canvas, id_empresa: str, titulo: str) -> 
 
 
 def pie_pagina(c: canvas.Canvas, pagina: int, id_empresa: Optional[str] = None) -> None:
-    texto = 'ERP Genie Solutions'
+    texto = 'KORVENA'
     if id_empresa:
         try:
             emp = obtener_empresa(id_empresa)

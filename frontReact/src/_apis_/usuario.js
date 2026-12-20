@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 // URL base del Gateway API
 const API_URL = `${import.meta.env.VITE_GATEWAY_URL}/api`;
@@ -10,6 +11,7 @@ const apiClient = axios.create({
     'Content-Type': 'application/json',
   },
 });
+attachUnauthorizedInterceptor(apiClient);
 
 // JWT hacia el gateway (InicioPython exige @jwt_required en /api/usuario)
 apiClient.interceptors.request.use((config) => {

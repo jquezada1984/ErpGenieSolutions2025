@@ -1,6 +1,7 @@
 import { ApolloClient, InMemoryCache, createHttpLink, from } from '@apollo/client';
 import { setContext } from '@apollo/client/link/context';
 import { onError } from '@apollo/client/link/error';
+import { clearSessionAndRedirectToLogin, isGraphqlAuthFailure } from '../utils/sessionAuth';
 
 // URL del gateway: todo GraphQL (auth, menú, terceros…) pasa por aquí; el gateway enruta a cada NestJS.
 const GATEWAY_GRAPHQL_URL = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002').replace(/\/$/, '') + '/graphql';
@@ -54,9 +55,11 @@ const authLink = setContext((_, { headers }) => {
   };
 });
 
-// Middleware para manejo de errores
+// Middleware para manejo de errores de sesión
 const errorLink = onError(({ graphQLErrors, networkError }) => {
-  // Errores gestionados por estado en hooks/componentes; no hacer ruido en consola.
+  if (isGraphqlAuthFailure(graphQLErrors, networkError)) {
+    clearSessionAndRedirectToLogin('graphql-unauthorized');
+  }
 });
 
 // Cliente principal para InicioNestJs (autenticación y servicios principales)

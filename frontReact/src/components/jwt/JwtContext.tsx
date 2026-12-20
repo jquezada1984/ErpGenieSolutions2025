@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useReducer, useEffect } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useRef } from 'react';
 import { useMutation, useLazyQuery } from '@apollo/client';
 import { gql } from '@apollo/client';
 import { isValidToken, setSession } from './Jwt';
-import { usePermissions } from '../authGurad/usePermissions';
+import { usePermissions } from '../authGurad/PermissionsProvider';
+import { clearSessionAndRedirectToLogin, getJwtExpMs } from '../../utils/sessionAuth';
 
 const LOGIN_MUTATION = gql`
   mutation Login($email: String!, $password: String!) {
@@ -115,6 +116,42 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loginMutation] = useMutation(LOGIN_MUTATION);
   const [getMe] = useLazyQuery(GET_ME_QUERY);
   const { cargarOpcionesMenuSuperior } = usePermissions();
+  const expiryTimerRef = useRef<number | null>(null);
+
+  const clearExpiryTimer = () => {
+    if (expiryTimerRef.current != null) {
+      window.clearTimeout(expiryTimerRef.current);
+      expiryTimerRef.current = null;
+    }
+  };
+
+  const scheduleExpiryTimer = (token: string | null) => {
+    clearExpiryTimer();
+    const expMs = getJwtExpMs(token);
+    if (!expMs) return;
+    const msLeft = expMs - Date.now();
+    if (msLeft <= 0) {
+      clearSessionAndRedirectToLogin('token-expired');
+      return;
+    }
+    expiryTimerRef.current = window.setTimeout(() => {
+      clearSessionAndRedirectToLogin('token-expired');
+    }, msLeft);
+  };
+
+  // Sincronizar estado React cuando otro módulo fuerza el cierre de sesión
+  useEffect(() => {
+    const onExpired = () => {
+      clearExpiryTimer();
+      setSession('');
+      dispatch({ type: 'LOGOUT' });
+    };
+    window.addEventListener('erp:session-expired', onExpired);
+    return () => {
+      window.removeEventListener('erp:session-expired', onExpired);
+      clearExpiryTimer();
+    };
+  }, []);
 
   useEffect(() => {
     const initialize = async () => {
@@ -130,8 +167,8 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
         
         if (accessToken && isValidToken(accessToken)) {
           setSession(accessToken);
-          
-          
+          scheduleExpiryTimer(accessToken);
+
           // Inicializar como autenticado INMEDIATAMENTE si el token es válido
           dispatch({
             type: 'INITIALIZE',
@@ -244,7 +281,8 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setSession(accessToken);
-      
+      scheduleExpiryTimer(accessToken);
+
       dispatch({
         type: 'LOGIN',
         payload: {
@@ -288,6 +326,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    clearExpiryTimer();
     setSession('');
     dispatch({
       type: 'LOGOUT',
@@ -296,6 +335,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateToken = (newToken: string) => {
     setSession(newToken);
+    scheduleExpiryTimer(newToken || null);
   };
 
   return (

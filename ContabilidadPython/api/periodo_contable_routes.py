@@ -1,6 +1,6 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from marshmallow import ValidationError
-from services.periodo_contable_service import crear_periodo_contable, cerrar_periodo_contable
+from services.periodo_contable_service import crear_periodo_contable, cerrar_periodo_contable, preflight_cierre
 
 periodo_contable_bp = Blueprint('periodo_contable_bp', __name__)
 
@@ -32,7 +32,7 @@ def cerrar(id_periodo):
     id_empresa = _empresa_id()
     if not id_empresa:
         return jsonify({'error': 'Falta X-Company-Id en headers'}), 400
-    id_usuario = request.headers.get('X-User-Id') or request.headers.get('x-user-id')
+    id_usuario = g.usuario_contable
     try:
         out = cerrar_periodo_contable(id_empresa, id_periodo, id_usuario)
         return jsonify(out), 200
@@ -40,3 +40,11 @@ def cerrar(id_periodo):
         return jsonify(ve.messages), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
+@periodo_contable_bp.route('/periodos-contables/<id_periodo>/preflight', methods=['GET'])
+def preflight(id_periodo):
+    try:
+        return jsonify(preflight_cierre(g.empresa_contable,id_periodo)), 200
+    except ValidationError as exc:
+        return jsonify(exc.messages), 400

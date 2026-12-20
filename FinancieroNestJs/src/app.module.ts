@@ -18,6 +18,7 @@ import { Pago } from './entities/pago.entity';
 import { PagoFactura } from './entities/pago-factura.entity';
 import { FinancieroResolver } from './resolvers/financiero.resolver';
 import { FinancieroLecturaService } from './services/financiero-lectura.service';
+import { PendientesLecturaService } from './services/pendientes-lectura.service';
 
 @Module({
   imports: [
@@ -57,6 +58,6 @@ import { FinancieroLecturaService } from './services/financiero-lectura.service'
     HttpModule,
   ],
   controllers: [AppController],
-  providers: [AppService, FinancieroResolver, FinancieroLecturaService],
+  providers: [AppService, FinancieroResolver, FinancieroLecturaService, PendientesLecturaService],
 })
 export class AppModule {}

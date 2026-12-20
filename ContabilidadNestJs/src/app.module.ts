@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { EmpresaGuard } from './security/empresa.guard';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -105,6 +107,7 @@ import { CuentaContableDefectoService } from './services/cuenta-contable-defecto
   controllers: [AppController],
   providers: [
     AppService,
+    { provide: APP_GUARD, useClass: EmpresaGuard },
     CuentaContableResolver,
     AsientoContableResolver,
     OperativaContableResolver,

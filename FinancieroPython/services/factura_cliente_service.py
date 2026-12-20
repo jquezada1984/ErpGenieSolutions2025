@@ -10,7 +10,7 @@ from utils.db import db
 from models.factura import Factura
 from models.factura_linea import FacturaLinea
 from schemas.factura_cliente_schema import CrearFacturaClienteBorradorSchema, ReemplazarLineasSchema
-from services.rabbit_publisher import publish_factura_validada, publish_mail_send
+from services.rabbit_publisher import encolar_evento_contable, publish_mail_send
 from services.factura_calc import (
     calc_linea as _calc_linea,
     money as _money,
@@ -103,6 +103,7 @@ def _insertar_lineas(session, id_factura: str, lineas_in: List[dict]) -> Decimal
                 descuento_porcentaje=calc['descuento_porcentaje'],
                 descuento_valor=calc['descuento_valor'],
                 subtotal=calc['subtotal'],
+                tasa_iva=calc['tasa_iva'],
                 id_cuenta_contable=calc['id_cuenta_contable'],
                 orden=calc['orden'],
             )
@@ -138,6 +139,7 @@ def _factura_out(factura: Factura) -> Dict[str, Any]:
                 'descuento_porcentaje': float(l.descuento_porcentaje or 0),
                 'descuento_valor': float(l.descuento_valor or 0),
                 'subtotal': float(l.subtotal),
+                'tasa_iva': float(l.tasa_iva or 0),
                 'id_cuenta_contable': l.id_cuenta_contable,
                 'orden': l.orden,
             }
@@ -245,6 +247,7 @@ def _siguiente_numero(id_empresa: str, fecha, es_proveedor: bool = False) -> str
 
 
 def validar_factura(id_empresa: str, id_factura: str, es_proveedor: bool = False) -> dict:
+    db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
     factura = _get_borrador(id_empresa, id_factura)
     _assert_rol_factura(factura, es_proveedor)
     if factura.estado != 'BORRADOR':
@@ -259,19 +262,18 @@ def validar_factura(id_empresa: str, id_factura: str, es_proveedor: bool = False
         factura.numero_factura = _siguiente_numero(id_empresa, factura.fecha_factura, es_proveedor)
     factura.estado = 'VALIDADA'
     factura.updated_at = datetime.utcnow()
-    db.session.commit()
-
-    publish_factura_validada(
-        id_empresa,
-        factura.id_factura,
-        str(factura.fecha_factura),
-        factura.fecha_factura.year,
-        tipo='proveedor' if es_proveedor else 'cliente',
-    )
+    try:
+        encolar_evento_contable('financiero.factura.validada', id_empresa, factura.id_factura,
+                                {'tipo': 'proveedor' if es_proveedor else 'cliente'})
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     return _factura_out(factura)
 
 
 def anular_factura(id_empresa: str, id_factura: str, es_proveedor: bool = False) -> dict:
+    db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
     factura = _get_borrador(id_empresa, id_factura)
     _assert_rol_factura(factura, es_proveedor)
     if factura.estado == 'ANULADA':

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { PlanContable } from '../entities/plan-contable.entity';
 
 /** Empresa dueña de planes plantilla (seed EC-SUPERCIAS, etc.). */
@@ -13,9 +13,9 @@ export class PlanContableService {
     private readonly repo: Repository<PlanContable>,
   ) {}
 
-  async findByModelo(id_modelo: string): Promise<PlanContable[]> {
+  async findByModelo(id_modelo: string, id_empresa: string): Promise<PlanContable[]> {
     return this.repo.find({
-      where: { id_modelo_plan_contable: id_modelo },
+      where: { id_modelo_plan_contable: id_modelo, id_empresa: In([id_empresa, EMPRESA_PLANTILLA]) },
       order: { nombre: 'ASC' },
     });
   }

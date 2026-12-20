@@ -135,6 +135,48 @@ async function eliminarTransferenciaBancaria(id, req) {
   return res.data;
 }
 
+async function conciliarBancaria(body, req) {
+  const res = await http.post('/api/conciliacion-bancaria', body, {
+    headers: await ctxHeaders(req, body),
+  });
+  return res.data;
+}
+
+async function reabrirConciliacion(id, req) {
+  const res = await http.post(`/api/conciliacion-bancaria/${id}/reabrir`, {}, {
+    headers: await ctxHeaders(req, {}),
+  });
+  return res.data;
+}
+
+async function crearRemesa(body, req) {
+  const res = await http.post('/api/remesa', body, {
+    headers: await ctxHeaders(req, body),
+  });
+  return res.data;
+}
+
+async function agregarPagoRemesa(id, body, req) {
+  const res = await http.post(`/api/remesa/${id}/pagos`, body, {
+    headers: await ctxHeaders(req, body),
+  });
+  return res.data;
+}
+
+async function depositarRemesa(id, req) {
+  const res = await http.post(`/api/remesa/${id}/depositar`, {}, {
+    headers: await ctxHeaders(req, {}),
+  });
+  return res.data;
+}
+
+async function anularRemesa(id, req) {
+  const res = await http.post(`/api/remesa/${id}/anular`, {}, {
+    headers: await ctxHeaders(req, {}),
+  });
+  return res.data;
+}
+
 module.exports = {
   crearBanco,
   actualizarBanco,
@@ -147,4 +189,10 @@ module.exports = {
   eliminarMovimientoBancario,
   crearTransferenciaBancaria,
   eliminarTransferenciaBancaria,
+  conciliarBancaria,
+  reabrirConciliacion,
+  crearRemesa,
+  agregarPagoRemesa,
+  depositarRemesa,
+  anularRemesa,
 };

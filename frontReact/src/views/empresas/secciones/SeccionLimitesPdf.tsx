@@ -102,7 +102,7 @@ const SeccionLimitesPdf: React.FC<Props> = ({ data, onChange }) => {
               <Input
                 type="textarea"
                 rows={2}
-                placeholder="Vacío = ERP Genie Solutions"
+                placeholder="Vacío = KORVENA"
                 value={f.pdf_pie_texto}
                 onChange={(e) => chg('pdf_pie_texto', e.target.value)}
               />

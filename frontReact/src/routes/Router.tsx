@@ -140,6 +140,16 @@ const NuevoPagoProveedor = Loadable(
 const DetallePagoProveedor = Loadable(
   lazy(() => import('../views/financiero/facturas-proveedor/DetallePagoProveedor')),
 );
+const PlantillasFactura = Loadable(lazy(() => import('../views/financiero/plantillas/PlantillasFactura')));
+const EstadisticasFactura = Loadable(lazy(() => import('../views/financiero/estadisticas/EstadisticasFactura')));
+const Margenes = Loadable(lazy(() => import('../views/financiero/margenes/Margenes')));
+const Donaciones = Loadable(lazy(() => import('../views/financiero/donaciones/Donaciones')));
+const PedidosFacturables = Loadable(lazy(() => import('../views/financiero/pedidos/PedidosFacturables')));
+const ImpuestoEspecial = Loadable(lazy(() => import('../views/financiero/impuestos/ImpuestoEspecial')));
+const Salarios = Loadable(lazy(() => import('../views/financiero/salarios/Salarios')));
+const Prestamos = Loadable(lazy(() => import('../views/financiero/prestamos/Prestamos')));
+const PagosVarios = Loadable(lazy(() => import('../views/financiero/pagos-varios/PagosVarios')));
+const ReporteDocumentos = Loadable(lazy(() => import('../views/financiero/reportes/ReporteDocumentos')));
 const DiccionariosIndex = Loadable(lazy(() => import('../views/financiero/configuracion/diccionarios/DiccionariosIndex')));
 const CondicionesPagoDiccionario = Loadable(lazy(() => import('../views/financiero/configuracion/diccionarios/CondicionesPagoDiccionario')));
 const ModosPagoDiccionario = Loadable(lazy(() => import('../views/financiero/configuracion/diccionarios/ModosPagoDiccionario')));
@@ -173,6 +183,18 @@ const MovimientosStock = Loadable(lazy(() => import('../views/items/stock/Movimi
 const TransferenciasStock = Loadable(lazy(() => import('../views/items/stock/TransferenciasStock')));
 const StockConsultas = Loadable(lazy(() => import('../views/items/stock/StockConsultas')));
 const CambioMasivoStock = Loadable(lazy(() => import('../views/items/stock/CambioMasivoStock')));
+const RegularizacionInventario = Loadable(
+  lazy(() => import('../views/items/stock/RegularizacionInventario')),
+);
+const PedidosProveedor = Loadable(
+  lazy(() => import('../views/comercial/pedidos-proveedor/PedidosProveedor')),
+);
+const NuevoPedidoProveedor = Loadable(
+  lazy(() => import('../views/comercial/pedidos-proveedor/NuevoPedidoProveedor')),
+);
+const DetallePedidoProveedor = Loadable(
+  lazy(() => import('../views/comercial/pedidos-proveedor/DetallePedidoProveedor')),
+);
 const Documentos = Loadable(lazy(() => import('../views/documentos/Documentos')));
 const CuentasBancarias = Loadable(lazy(() => import('../views/banco-cajas/CuentasBancarias')));
 const NuevoCuentaBancaria = Loadable(lazy(() => import('../views/banco-cajas/NuevoCuentaBancaria')));
@@ -186,6 +208,11 @@ const Transferencias = Loadable(lazy(() => import('../views/banco-cajas/Transfer
 const NuevaTransferencia = Loadable(
   lazy(() => import('../views/banco-cajas/NuevaTransferencia')),
 );
+const ConciliacionBancaria = Loadable(
+  lazy(() => import('../views/banco-cajas/ConciliacionBancaria')),
+);
+const Remesas = Loadable(lazy(() => import('../views/banco-cajas/Remesas')));
+const NuevaRemesa = Loadable(lazy(() => import('../views/banco-cajas/NuevaRemesa')));
 const Gastos = Loadable(lazy(() => import('../views/gastos/Gastos')));
 const GastoForm = Loadable(lazy(() => import('../views/gastos/GastoForm')));
 const CategoriasGasto = Loadable(lazy(() => import('../views/gastos/CategoriasGasto')));
@@ -212,6 +239,10 @@ const ThemeRoutes: RouteType[] = [
       { path: 'financiero/dashboard', element: <DashboardFinanciero /> },
       { path: 'banco-cajas/dashboard', element: <DashboardBanco /> },
       { path: 'comercial/dashboard', element: <DashboardComercial /> },
+      { path: 'comercial/pedidos-proveedor', element: <PedidosProveedor /> },
+      { path: 'comercial/pedidos-proveedor/nuevo', element: <NuevoPedidoProveedor /> },
+      { path: 'comercial/pedidos-proveedor/:id', element: <DetallePedidoProveedor /> },
+
       { path: 'empresas', element: <Empresas /> },
       { path: 'empresas/nueva', element: <NuevaEmpresa /> },
       { path: 'empresas/editar/:id', element: <EditarEmpresa /> },
@@ -300,16 +331,16 @@ const ThemeRoutes: RouteType[] = [
       { path: 'contabilidad/transferencia/exportar-documentos', element: <ExportarDocumentosOrigen /> },
       { path: 'financiero/facturas-clientes/nueva', element: <NuevaFacturaCliente /> },
       { path: 'financiero/facturas-clientes/listado', element: <ListadoFacturasCliente /> },
-      { path: 'financiero/facturas-clientes/plantillas', element: <ModuloPendiente /> },
-      { path: 'financiero/facturas-clientes/estadisticas', element: <ModuloPendiente /> },
+      { path: 'financiero/facturas-clientes/plantillas', element: <PlantillasFactura lado="cliente" /> },
+      { path: 'financiero/facturas-clientes/estadisticas', element: <EstadisticasFactura lado="cliente" /> },
       { path: 'financiero/facturas-clientes/pagos/nuevo', element: <NuevoCobroCliente /> },
       { path: 'financiero/facturas-clientes/pagos/:id', element: <DetalleCobroCliente /> },
       { path: 'financiero/facturas-clientes/pagos', element: <ListadoCobrosCliente /> },
       { path: 'financiero/facturas-clientes/:id', element: <DetalleFacturaCliente /> },
       { path: 'financiero/facturas-proveedor/nueva', element: <NuevaFacturaProveedor /> },
       { path: 'financiero/facturas-proveedor/listado', element: <ListadoFacturasProveedor /> },
-      { path: 'financiero/facturas-proveedor/plantillas', element: <ModuloPendiente /> },
-      { path: 'financiero/facturas-proveedor/estadisticas', element: <ModuloPendiente /> },
+      { path: 'financiero/facturas-proveedor/plantillas', element: <PlantillasFactura lado="proveedor" /> },
+      { path: 'financiero/facturas-proveedor/estadisticas', element: <EstadisticasFactura lado="proveedor" /> },
       { path: 'financiero/facturas-proveedor/pagos/nuevo', element: <NuevoPagoProveedor /> },
       { path: 'financiero/facturas-proveedor/pagos/:id', element: <DetallePagoProveedor /> },
       { path: 'financiero/facturas-proveedor/pagos', element: <ListadoPagosProveedor /> },
@@ -334,6 +365,23 @@ const ThemeRoutes: RouteType[] = [
       { path: 'configuracion/alertas', element: <ConfigAlertas /> },
       { path: 'configuracion/seguridad', element: <ConfigSeguridad /> },
       { path: 'configuracion/emails', element: <ConfigEmails /> },
+      { path: 'financiero/pedidos-facturables', element: <PedidosFacturables /> },
+      { path: 'financiero/donaciones', element: <Donaciones /> },
+      { path: 'financiero/margenes', element: <Margenes /> },
+      { path: 'financiero/impuestos/sociales-fiscales', element: <ImpuestoEspecial /> },
+      { path: 'financiero/impuestos/igst', element: <ImpuestoEspecial /> },
+      { path: 'financiero/impuestos/cgst', element: <ImpuestoEspecial /> },
+      { path: 'financiero/impuestos/sgst', element: <ImpuestoEspecial /> },
+      { path: 'financiero/salarios/nuevo', element: <Salarios /> },
+      { path: 'financiero/salarios/listado', element: <Salarios /> },
+      { path: 'financiero/salarios/pagos', element: <Salarios /> },
+      { path: 'financiero/salarios/estadisticas', element: <Salarios /> },
+      { path: 'financiero/prestamos/nuevo', element: <Prestamos /> },
+      { path: 'financiero/pagos-varios/nuevo', element: <PagosVarios /> },
+      { path: 'financiero/pagos-varios/listado', element: <PagosVarios /> },
+      { path: 'financiero/reportes/facturas', element: <ReporteDocumentos /> },
+      { path: 'financiero/reportes/notas-credito', element: <ReporteDocumentos /> },
+      { path: 'financiero/reportes/notas-debito', element: <ReporteDocumentos /> },
       { path: 'financiero/*', element: <ModuloPendiente /> },
       {
         path: 'items',
@@ -350,13 +398,16 @@ const ThemeRoutes: RouteType[] = [
           { path: 'servicios', element: <Servicios /> },
           { path: 'servicios/nuevo', element: <NuevoServicio /> },
           { path: 'servicios/editar/:id', element: <EditarServicio /> },
+          { path: 'servicios/atributos', element: <ProductosAtributos /> },
           { path: 'almacenes', element: <Almacenes /> },
           { path: 'stock/movimientos', element: <MovimientosStock /> },
           { path: 'stock/transferencias', element: <TransferenciasStock /> },
           { path: 'stock/cambio-masivo', element: <CambioMasivoStock /> },
+          { path: 'stock/regularizacion', element: <RegularizacionInventario /> },
           { path: 'stock/consultas', element: <StockConsultas /> },
         ],
       },
+
       { path: 'documentos', element: <Documentos /> },
       { path: 'banco-cajas/cuentas', element: <CuentasBancarias /> },
       { path: 'banco-cajas/cuentas/nuevo', element: <NuevoCuentaBancaria /> },
@@ -369,6 +420,9 @@ const ThemeRoutes: RouteType[] = [
       },
       { path: 'banco-cajas/transferencias', element: <Transferencias /> },
       { path: 'banco-cajas/transferencias/nuevo', element: <NuevaTransferencia /> },
+      { path: 'banco-cajas/conciliacion', element: <ConciliacionBancaria /> },
+      { path: 'banco-cajas/remesas', element: <Remesas /> },
+      { path: 'banco-cajas/remesas/nueva', element: <NuevaRemesa /> },
 
       { path: 'gastos', element: <Gastos /> },
       { path: 'gastos/nuevo', element: <GastoForm /> },
@@ -386,6 +440,7 @@ const ThemeRoutes: RouteType[] = [
       { path: 'items/servicios', element: <Servicios /> },
       { path: 'items/servicios/nuevo', element: <NuevoServicio /> },
       { path: 'items/servicios/editar/:id', element: <EditarServicio /> },
+      { path: 'items/servicios/atributos', element: <ProductosAtributos /> },
       { path: 'items/inventarios', element: <Inventarios /> },
       { path: 'items/inventarios/nuevo', element: <NuevoInventario /> },
       { path: 'items/inventarios/editar/:id', element: <EditarInventario /> },
@@ -393,7 +448,9 @@ const ThemeRoutes: RouteType[] = [
       { path: 'items/stock/movimientos', element: <MovimientosStock /> },
       { path: 'items/stock/transferencias', element: <TransferenciasStock /> },
       { path: 'items/stock/cambio-masivo', element: <CambioMasivoStock /> },
+      { path: 'items/stock/regularizacion', element: <RegularizacionInventario /> },
       { path: 'items/stock/consultas', element: <StockConsultas /> },
+
       { path: '*', element: <Error404 /> },
     ],
   },

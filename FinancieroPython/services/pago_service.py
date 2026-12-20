@@ -12,7 +12,7 @@ from utils.db import db
 from models.pago import Pago
 from models.pago_factura import PagoFactura
 from schemas.pago_schema import CrearPagoSchema
-from services.rabbit_publisher import publish_pago_registrado
+from services.rabbit_publisher import encolar_evento_contable
 
 TIPO_COBRO = 'COBRO'
 TIPO_PAGO_PROVEEDOR = 'PAGO_PROVEEDOR'
@@ -209,9 +209,9 @@ def _crear_movimiento_banco(pago: Pago, es_cobro: bool) -> None:
         text(
             """SELECT id_cuenta_bancaria, saldo_actual
                FROM cuenta_bancaria
-               WHERE id_cuenta_bancaria = CAST(:c AS uuid) FOR UPDATE"""
+               WHERE id_cuenta_bancaria = CAST(:c AS uuid) AND id_empresa=CAST(:e AS uuid) FOR UPDATE"""
         ),
-        {'c': pago.id_cuenta_bancaria},
+        {'c': pago.id_cuenta_bancaria, 'e': pago.id_empresa},
     ).mappings().first()
     if not cuenta:
         raise ValidationError({'id_cuenta_bancaria': ['Cuenta bancaria no encontrada']})
@@ -225,29 +225,30 @@ def _crear_movimiento_banco(pago: Pago, es_cobro: bool) -> None:
             """INSERT INTO movimiento_bancario
                (id_movimiento_bancario, id_empresa, id_cuenta_bancaria, fecha_movimiento,
                 numero_documento, concepto, tipo_movimiento, monto, saldo_anterior, saldo_nuevo,
-                conciliado)
+                conciliado, id_pago_origen)
                VALUES (:id, CAST(:e AS uuid), CAST(:c AS uuid), :fec, :doc, :con, :tipo,
-                       :monto, :sa, :sn, false)"""
+                       :monto, :sa, :sn, false, CAST(:p AS uuid))"""
         ),
         {
             'id': str(uuid4()),
+            'p': pago.id_pago,
             'e': pago.id_empresa,
             'c': pago.id_cuenta_bancaria,
             'fec': pago.fecha_pago,
             'doc': pago.numero_pago,
             'con': pago.concepto or f'{tipo_mov} {pago.numero_pago}',
             'tipo': tipo_mov,
-            'monto': float(monto),
-            'sa': float(saldo_ant),
-            'sn': float(saldo_nuevo),
+            'monto': monto,
+            'sa': saldo_ant,
+            'sn': saldo_nuevo,
         },
     )
     db.session.execute(
         text(
             """UPDATE cuenta_bancaria SET saldo_actual = :s, updated_at = now()
-               WHERE id_cuenta_bancaria = CAST(:c AS uuid)"""
+               WHERE id_cuenta_bancaria = CAST(:c AS uuid) AND id_empresa=CAST(:e AS uuid)"""
         ),
-        {'s': float(saldo_nuevo), 'c': pago.id_cuenta_bancaria},
+        {'s': saldo_nuevo, 'c': pago.id_cuenta_bancaria, 'e': pago.id_empresa},
     )
 
 
@@ -257,33 +258,35 @@ def _reversar_movimiento_banco(pago: Pago, es_cobro: bool) -> None:
             """SELECT id_movimiento_bancario, monto, concepto, numero_documento
                FROM movimiento_bancario
                WHERE id_empresa = CAST(:e AS uuid)
-                 AND numero_documento = :doc
-                 AND id_movimiento_reversado IS NULL
-                 AND tipo_movimiento IN ('INGRESO', 'EGRESO')
-               ORDER BY created_at DESC LIMIT 1"""
+                 AND id_cuenta_bancaria=CAST(:c AS uuid) AND fecha_movimiento=:f
+                 AND numero_documento=:doc AND monto=:m AND tipo_movimiento=:t
+                 AND (id_pago_origen=CAST(:p AS uuid) OR id_pago_origen IS NULL)
+                 AND id_movimiento_reversado IS NULL FOR UPDATE"""
         ),
-        {'e': pago.id_empresa, 'doc': pago.numero_pago},
-    ).mappings().first()
-    if not orig:
-        return
+        {'e': pago.id_empresa, 'doc': pago.numero_pago, 'c': pago.id_cuenta_bancaria, 'f': pago.fecha_pago,
+         'm': pago.monto, 't': 'INGRESO' if es_cobro else 'EGRESO', 'p': pago.id_pago},
+    ).mappings().all()
+    if len(orig) != 1:
+        raise ValidationError({'movimiento': ['Movimiento bancario inexistente o ambiguo']})
+    orig = orig[0]
     ya = db.session.execute(
         text(
             """SELECT 1 FROM movimiento_bancario
-               WHERE id_movimiento_reversado = CAST(:id AS uuid)"""
+               WHERE id_empresa=CAST(:e AS uuid) AND id_movimiento_reversado = CAST(:id AS uuid)"""
         ),
-        {'id': orig['id_movimiento_bancario']},
+        {'id': orig['id_movimiento_bancario'], 'e': pago.id_empresa},
     ).fetchone()
     if ya:
         return
     cuenta = db.session.execute(
         text(
             """SELECT id_cuenta_bancaria, saldo_actual FROM cuenta_bancaria
-               WHERE id_cuenta_bancaria = CAST(:c AS uuid) FOR UPDATE"""
+               WHERE id_cuenta_bancaria = CAST(:c AS uuid) AND id_empresa=CAST(:e AS uuid) FOR UPDATE"""
         ),
-        {'c': pago.id_cuenta_bancaria},
+        {'c': pago.id_cuenta_bancaria, 'e': pago.id_empresa},
     ).mappings().first()
     if not cuenta:
-        return
+        raise ValidationError({'id_cuenta_bancaria': ['Cuenta bancaria no encontrada']})
     saldo_ant = _money(cuenta['saldo_actual'] or 0)
     monto = _money(orig['monto'])
     delta = -monto if es_cobro else monto
@@ -303,22 +306,23 @@ def _reversar_movimiento_banco(pago: Pago, es_cobro: bool) -> None:
             'c': pago.id_cuenta_bancaria,
             'doc': pago.numero_pago,
             'con': f'Reversa: {orig.get("concepto") or pago.numero_pago}',
-            'monto': float(-monto if es_cobro else monto),
-            'sa': float(saldo_ant),
-            'sn': float(saldo_nuevo),
+            'monto': (-monto if es_cobro else monto),
+            'sa': saldo_ant,
+            'sn': saldo_nuevo,
             'rev': orig['id_movimiento_bancario'],
         },
     )
     db.session.execute(
         text(
             """UPDATE cuenta_bancaria SET saldo_actual = :s, updated_at = now()
-               WHERE id_cuenta_bancaria = CAST(:c AS uuid)"""
+               WHERE id_cuenta_bancaria = CAST(:c AS uuid) AND id_empresa=CAST(:e AS uuid)"""
         ),
-        {'s': float(saldo_nuevo), 'c': pago.id_cuenta_bancaria},
+        {'s': saldo_nuevo, 'c': pago.id_cuenta_bancaria, 'e': pago.id_empresa},
     )
 
 
 def validar_pago(id_empresa: str, id_pago: str, es_cobro: bool = True) -> dict:
+    db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
     pago = _get_pago(id_empresa, id_pago, es_cobro)
     if pago.estado != 'BORRADOR':
         raise ValidationError({'estado': ['Solo se pueden validar pagos en BORRADOR']})
@@ -329,18 +333,17 @@ def validar_pago(id_empresa: str, id_pago: str, es_cobro: bool = True) -> dict:
     _crear_movimiento_banco(pago, es_cobro)
     pago.estado = 'VALIDADA'
     pago.updated_at = datetime.utcnow()
-    db.session.commit()
-    publish_pago_registrado(
-        id_empresa,
-        pago.id_pago,
-        str(pago.fecha_pago),
-        'cobro' if es_cobro else 'pago_proveedor',
-        pago.numero_pago,
-    )
+    try:
+        encolar_evento_contable('financiero.pago.registrado', id_empresa, pago.id_pago)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     return _pago_out(pago)
 
 
 def anular_pago(id_empresa: str, id_pago: str, es_cobro: bool = True) -> dict:
+    db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': id_empresa})
     pago = _get_pago(id_empresa, id_pago, es_cobro)
     if pago.estado == 'ANULADA':
         raise ValidationError({'estado': ['El pago ya está anulado']})

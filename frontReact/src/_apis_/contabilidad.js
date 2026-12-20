@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 const GATEWAY_URL = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002').replace(/\/$/, '');
 
@@ -6,6 +7,7 @@ const apiClient = axios.create({
   baseURL: `${GATEWAY_URL}/api`,
   headers: { 'Content-Type': 'application/json' },
 });
+attachUnauthorizedInterceptor(apiClient);
 
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('accessToken');
@@ -30,6 +32,9 @@ const unwrap = (res) => {
 
 export const crearPeriodoContable = async (payload) =>
   unwrap(await apiClient.post('/periodos-contables', payload));
+
+export const preflightCierre = async (id) =>
+  unwrap(await apiClient.get(`/periodos-contables/${encodeURIComponent(id)}/preflight`));
 
 export const cerrarPeriodoContable = async (id) =>
   unwrap(await apiClient.patch(`/periodos-contables/${id}/cerrar`));

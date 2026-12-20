@@ -1,4 +1,4 @@
-import { Resolver, Query, Mutation, Args, ResolveField, Parent } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, Context, ResolveField, Parent } from '@nestjs/graphql';
 import { AsientoContable } from '../entities/asiento-contable.entity';
 import { MovimientoContable } from '../entities/movimiento-contable.entity';
 import { AsientoContableService } from '../services/asiento-contable.service';
@@ -23,12 +23,12 @@ export class AsientoContableResolver {
   }
 
   @Query(() => AsientoContable, { nullable: true })
-  async asientoContable(@Args('id') id: string): Promise<AsientoContable | null> {
-    return this.asientoContableService.findOne(id);
+  async asientoContable(@Args('id') id: string, @Context('req') req: { empresaContable: string }): Promise<AsientoContable | null> {
+    return this.asientoContableService.findOne(id, req.empresaContable);
   }
 
   @ResolveField(() => [MovimientoContable])
   async movimientos(@Parent() asiento: AsientoContable): Promise<MovimientoContable[]> {
-    return this.asientoContableService.findMovimientosByAsiento(asiento.id_asiento_contable);
+    return this.asientoContableService.findMovimientosByAsiento(asiento.id_asiento_contable, asiento.id_empresa);
   }
 }

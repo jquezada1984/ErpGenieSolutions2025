@@ -8,19 +8,18 @@ import { ToggleMobileSidebar } from '../../../store/customizer/CustomizerSlice';
 import NavItemContainer from './NavItemContainer';
 import NavSubMenu from './NavSubMenu';
 import store from '../../../store/Store';
-import {
-  usePermissions,
-  type MenuItemOrdenado,
-} from '../../../components/authGurad/usePermissions';
+import { usePermissions } from '../../../components/authGurad/PermissionsProvider';
+import type { MenuItemOrdenado } from '../../../components/authGurad/usePermissions';
+import { buildMenuTreeFromFlat } from '../../../utils/menuTree';
 import useAuth from '../../../components/authGurad/useAuth';
-import * as Icon from "react-feather";
+import * as Icon from 'react-feather';
 
 type RootState = ReturnType<typeof store.getState>;
 
 /** Filtra el árbol del sidebar a ítems permitidos (perfil_menu_permiso vía menuLateralPorPerfil). */
 function filtrarItemsPorPermiso(
   items: MenuItemOrdenado[],
-  permitidos: Set<string>
+  permitidos: Set<string>,
 ): MenuItemOrdenado[] {
   return items
     .map((item) => {
@@ -44,32 +43,20 @@ const Sidebar = () => {
   const dispatch = useDispatch();
   const selectedMenu = useSelector((state: RootState) => state.mainMenu.selected);
 
-  // selectedMenu = id_seccion (UUID). Ítems solo si la sección está permitida por perfil.
-  const {
-    menuLateral,
-    menuLateralOrdenado,
-    cargarMenuLateral,
-    cargarMenuLateralOrdenado,
-    limpiarMenuLateralOrdenado,
-    loading: loadingPermisos
-  } = usePermissions();
+  const { menuLateral, cargarMenuLateral, loadingMenuPrincipal } = usePermissions();
 
-  // Secciones con permiso para este perfil (solo al cambiar perfil)
+  // Si el Provider aún no tiene secciones (Sidebar montó primero), cargarlas.
   useEffect(() => {
-    if (!user?.id_perfil) {
-      limpiarMenuLateralOrdenado();
-      return;
+    if (!user?.id_perfil) return;
+    if (menuLateral.length === 0) {
+      cargarMenuLateral(user.id_perfil);
     }
-    // Evitar ítems del perfil anterior mientras llega menuLateralPorPerfil
-    limpiarMenuLateralOrdenado();
-    cargarMenuLateral(user.id_perfil);
-    // Intencionalmente solo id_perfil: evitar re-fetch por identidad inestable de useLazyQuery
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id_perfil]);
 
   const seccionPermitida = useMemo(
     () => (selectedMenu ? menuLateral.find((s) => s.id_seccion === selectedMenu) : undefined),
-    [menuLateral, selectedMenu]
+    [menuLateral, selectedMenu],
   );
 
   const idsPermitidos = useMemo(() => {
@@ -77,59 +64,30 @@ const Sidebar = () => {
     return new Set(seccionPermitida.items.map((i) => i.id_item));
   }, [seccionPermitida]);
 
-  // Cargar árbol solo cuando hay sección seleccionada Y está en el menú permitido del perfil.
-  // No depender de `loading`: eso re-disparaba la query en bucle (spinner eterno).
-  useEffect(() => {
-    if (!user?.id_perfil || !selectedMenu) {
-      limpiarMenuLateralOrdenado();
-      return;
-    }
-    // Aún no llegó menuLateralPorPerfil: esperar (sin limpiar en bucle)
-    if (menuLateral.length === 0) return;
-
-    const permitida = menuLateral.some((s) => s.id_seccion === selectedMenu);
-    if (!permitida) {
-      limpiarMenuLateralOrdenado();
-      return;
-    }
-    cargarMenuLateralOrdenado(selectedMenu);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedMenu, user?.id_perfil, menuLateral]);
-
-  const menuOrdenadoActual = menuLateralOrdenado[0];
-  const esMenuDeSeccionActual =
-    !!selectedMenu &&
-    !!seccionPermitida &&
-    !!menuOrdenadoActual &&
-    menuOrdenadoActual.id_seccion === selectedMenu;
-
+  // Árbol en cliente desde menuLateralPorPerfil (sin round-trip menuLateralOrdenado).
   const itemsFiltrados = useMemo(() => {
-    if (!esMenuDeSeccionActual || !menuOrdenadoActual?.items?.length) return [];
-    return filtrarItemsPorPermiso(menuOrdenadoActual.items, idsPermitidos);
-  }, [esMenuDeSeccionActual, menuOrdenadoActual, idsPermitidos]);
-
-  // Spinner solo mientras falta contenido de una sección que sí está permitida
-  const mostrarCargandoMenu =
-    !!user?.id_perfil &&
-    !!selectedMenu &&
-    !!seccionPermitida &&
-    !esMenuDeSeccionActual &&
-    loadingPermisos;
+    if (!seccionPermitida?.items?.length) return [];
+    const arbol = buildMenuTreeFromFlat(
+      seccionPermitida.items,
+      seccionPermitida.id_seccion,
+    ) as MenuItemOrdenado[];
+    return filtrarItemsPorPermiso(arbol, idsPermitidos);
+  }, [seccionPermitida, idsPermitidos]);
 
   const convertirItemsADatosSidebar = (items: MenuItemOrdenado[], iconoDefault: React.ReactNode) =>
-    items.map(item => {
+    items.map((item) => {
       const hasChildren = item.children && item.children.length > 0;
       if (hasChildren) {
         return {
           title: item.etiqueta,
           icon: item.icono ? <i className={item.icono} /> : iconoDefault,
           id: item.id_item,
-          children: item.children!.map(child => ({
+          children: item.children!.map((child) => ({
             id: child.id_item,
             title: child.etiqueta,
             href: child.ruta || '#',
-            icon: child.icono ? <i className={child.icono} /> : <Icon.List size={14} />
-          }))
+            icon: child.icono ? <i className={child.icono} /> : <Icon.List size={14} />,
+          })),
         };
       }
       if (item.ruta) {
@@ -138,32 +96,39 @@ const Sidebar = () => {
           icon: item.icono ? <i className={item.icono} /> : iconoDefault,
           id: item.id_item,
           href: item.ruta,
-          children: undefined
+          children: undefined,
         };
       }
       return {
         title: item.etiqueta,
         icon: item.icono ? <i className={item.icono} /> : iconoDefault,
         id: item.id_item,
-        children: []
+        children: [] as Array<{ title: string; href: string; icon: React.ReactNode }>,
       };
     });
 
-  // Caption + ítems filtrados por permiso; layout del sidebar sigue visible
-  let sidebarItems: Array<{ caption?: string; title?: string; icon?: React.ReactNode; id?: string; href?: string; children?: Array<{ title: string; href: string; icon: React.ReactNode }> }> = [];
+  const sidebarItems: Array<{
+    caption?: string;
+    title?: string;
+    icon?: React.ReactNode;
+    id?: string;
+    href?: string;
+    children?: Array<{ title: string; href: string; icon: React.ReactNode }>;
+  }> = [];
 
-  if (esMenuDeSeccionActual && menuOrdenadoActual) {
-    const caption = menuOrdenadoActual.nombre;
-    sidebarItems = [{ caption }];
+  if (seccionPermitida) {
+    sidebarItems.push({ caption: seccionPermitida.nombre });
     if (itemsFiltrados.length) {
       sidebarItems.push(...convertirItemsADatosSidebar(itemsFiltrados, <Icon.Menu size={16} />));
     }
   }
 
+  const mostrarCargandoMenu =
+    !!user?.id_perfil && menuLateral.length === 0 && loadingMenuPrincipal;
+
   return (
     <div className={`sidebarBox shadow bg-${activeBg} ${isFixed ? 'fixedSidebar' : ''}`}>
       <SimpleBar style={{ height: '100%' }}>
-        {/********Logo*******/}
         <div className="d-flex p-3 align-items-center">
           <Logo />
           <Button
@@ -172,7 +137,6 @@ const Sidebar = () => {
             onClick={() => dispatch(ToggleMobileSidebar())}
           />
         </div>
-        {/********Sidebar Content*******/}
         <div className="p-3 pt-1 mt-2">
           {mostrarCargandoMenu ? (
             <div className="text-center py-4">
@@ -181,6 +145,10 @@ const Sidebar = () => {
               </div>
               <p className="mt-2 text-muted">Cargando menú...</p>
             </div>
+          ) : !selectedMenu || !seccionPermitida ? (
+            <p className="text-muted small px-1 mb-0">
+              Seleccione un módulo en la barra superior para ver el menú.
+            </p>
           ) : (
             <Nav vertical className={activeBg === 'white' ? '' : 'lightText'}>
               {sidebarItems.map((navi, index) => {
@@ -192,7 +160,7 @@ const Sidebar = () => {
                     </div>
                   );
                 }
-                
+
                 if (navi.children) {
                   const key = navi.id || `navi-${index}`;
                   return (
@@ -201,13 +169,11 @@ const Sidebar = () => {
                       icon={navi.icon}
                       title={navi.title}
                       items={navi.children}
-                      suffix={navi.suffix}
-                      suffixColor={navi.suffixColor}
                       isUrl={currentURL === navi.href}
                     />
                   );
                 }
-                
+
                 const key = navi.id || `item-${index}`;
                 return (
                   <NavItemContainer
@@ -215,8 +181,6 @@ const Sidebar = () => {
                     className={location.pathname === navi.href ? 'activeLink' : ''}
                     to={navi.href}
                     title={navi.title}
-                    suffix={navi.suffix}
-                    suffixColor={navi.suffixColor}
                     icon={navi.icon}
                   />
                 );

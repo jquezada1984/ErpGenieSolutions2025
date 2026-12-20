@@ -2,7 +2,9 @@
 
 **Solo lectura.** Escritura = `GastoPython`.
 
-Puerto: **3017** (no publicar al host cuando se integre Docker; acceso vía Gateway).
+Puerto: **3017 interno**. Declarado en `docker-compose.yml` (sin publicación de puerto); no está en `docker-compose.dev.yml`. Acceso vía gateway.
+
+**Arquitectura:** frontReact → gateway-api → GastoNestJs (GraphQL, TypeORM, PostgreSQL); los comandos van a [GastoPython](../GastoPython/README.md). `src/modules/categoria-gasto/` y `src/modules/gasto/` contienen resolvers y servicios.
 
 ## Queries
 
@@ -19,7 +21,7 @@ Filtros opcionales de `gastos`: `estado_gasto`, `fecha_desde`, `fecha_hasta`, `i
 
 Toda consulta exige `id_empresa`. Detalle: `id AND id_empresa` (no leak cross-company).
 
-Futuro Gateway: validar que `id_empresa` GraphQL coincida con `X-Company-Id` efectivo.
+El gateway implementa validación de alineación de empresa para las operaciones GraphQL de gastos; verificar los permisos de extremo a extremo en homologación.
 
 ## Arranque
 
@@ -35,3 +37,5 @@ npm run start:dev
 ```bash
 npm test
 ```
+
+[Arquitectura general](../README.md).

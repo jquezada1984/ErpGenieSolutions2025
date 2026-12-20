@@ -28,6 +28,8 @@ export const CATALOGO_CUENTAS_DEFECTO: CuentaDefectoCatalogItem[] = [
   { tipo_operacion: 'PRESTAMO_INTERES', seccion: 'OTROS', label: 'Cuenta predeterminada para intereses (préstamos)' },
   { tipo_operacion: 'PRESTAMO_SEGURO', seccion: 'OTROS', label: 'Cuenta predeterminada para seguro (préstamos)' },
   { tipo_operacion: 'FONDOS_SIN_ASIGNAR', seccion: 'OTROS', label: 'Cuenta para fondos sin asignar' },
+  { tipo_operacion: 'NOMINA_GASTO', seccion: 'OTROS', label: 'Cuenta de gasto por nómina / salarios' },
+  { tipo_operacion: 'IMPUESTO_ESPECIAL', seccion: 'OTROS', label: 'Cuenta de gasto por impuestos especiales' },
   { tipo_operacion: 'ANTICIPO_CLIENTE', seccion: 'ANTICIPOS', label: 'Cuenta predeterminada para anticipos de clientes' },
   { tipo_operacion: 'ANTICIPO_PROVEEDOR', seccion: 'ANTICIPOS', label: 'Cuenta predeterminada para anticipos a proveedores' },
 ];

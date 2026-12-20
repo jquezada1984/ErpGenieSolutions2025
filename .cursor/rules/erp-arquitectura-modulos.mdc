@@ -1,9 +1,12 @@
 ---
-description: Arquitectura ERP Genie (microservicios + módulos tipo Dolibarr) — leer al retomar el proyecto
+description: Arquitectura KORVENA (microservicios + módulos tipo Dolibarr) — regla principal; leer al retomar el proyecto
 alwaysApply: true
 ---
 
-# ERP Genie — arquitectura y módulos
+# KORVENA — arquitectura y módulos
+
+> **Regla principal** del monorepo. El resto de `.cursor/rules/*.mdc` deben alinearse a esta.  
+> Nombre comercial: **KORVENA** (antes referido como ERP Genie / Genie Solutions).
 
 ## Cómo retomar
 
@@ -11,7 +14,7 @@ Si el usuario dice **"sigamos con el proyecto"**, **"continuemos"** o similar, a
 
 ## Objetivo
 
-Portar al ERP Genie **los módulos funcionales de Dolibarr** (terceros, productos/ítems, inventario, banco/cajas, facturación, contabilidad, etc.), adaptados al stack y convenciones de este monorepo — no una copia literal, sino el mismo dominio de negocio con microservicios, multiempresa y menú/permisos propios.
+Portar a **KORVENA** los módulos funcionales de Dolibarr (terceros, productos/ítems, inventario, banco/cajas, facturación, contabilidad, etc.), adaptados al stack y convenciones de este monorepo — no una copia literal, sino el mismo dominio de negocio con microservicios, multiempresa y menú/permisos propios.
 
 Al implementar un módulo nuevo: inspirarse en Dolibarr para reglas de negocio y pantallas, y **replicar el patrón técnico** ya usado en Terceros / Item / Banco-Cajas.
 
@@ -78,4 +81,4 @@ UI: `isScopeGlobal` + mostrar selector de alcance solo a GLOBAL (`NuevoUsuario` 
 2. Al retomar o cerrar un módulo, actualizar esta regla solo con decisiones de arquitectura o checklist útil (sin volcar esquemas enteros).
 3. No ampliar alcance ni refactorizar módulos ajenos sin pedirlo.
 4. Ante duda de columnas/tablas: buscar en `**/migrations/**` y `docs/sql/` antes de asumir.
-5. Python/C#: no escribir queries SQL en código; crear SP en `docs/sql/sp/` e invocarlos.
+5. Python/C#: no escribir queries SQL ad-hoc; crear SP/fn en `docs/sql/sp/` e invocarlos. **No migrar código legado ORM/SQL a SP hasta que el usuario lo indique explícitamente**; sí prohibido añadir queries/ORM nuevos.

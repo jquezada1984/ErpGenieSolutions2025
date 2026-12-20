@@ -46,6 +46,7 @@ type Item {
   producto_ref: String
   stock_deseado: Float
   stock_minimo_alerta: Float
+  tipoItem: TipoItemCatalogo
 }
 
 type ItemDetalleEdicion {
@@ -143,4 +144,9 @@ type TipoControlInventarioItem {
   id_tipo_control_inventario: ID!
   nombre: String!
   orden: Int!
+}
+
+type TipoItemCatalogo {
+  codigo: String!
+  id_tipo_item: ID!
 }

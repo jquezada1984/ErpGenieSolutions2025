@@ -9,7 +9,7 @@ from sqlalchemy import text
 from utils.db import db
 
 
-def _exec_select_json(sql: str, params: Dict[str, Any]) -> Any:
+def _exec_select_json(sql: str, params: Dict[str, Any], *, ajuste=None) -> Any:
     bind: Dict[str, Any] = {}
     for k, v in params.items():
         if isinstance(v, (dict, list)):
@@ -17,7 +17,20 @@ def _exec_select_json(sql: str, params: Dict[str, Any]) -> Any:
         else:
             bind[k] = v
     try:
+        if ajuste:
+            db.session.execute(text('SELECT public.fn_contab_bloquear_empresa(CAST(:e AS uuid))'), {'e': params['p_id_empresa']})
+            if ajuste[0] == 'p_id_origen':
+                previo = db.session.execute(text("""SELECT EXISTS(SELECT 1 FROM public.movimiento_inventario
+                    WHERE id_empresa=CAST(:e AS uuid) AND id_origen=CAST(:o AS uuid))"""),
+                    {'e': params['p_id_empresa'],'o': params['p_id_origen']}).scalar_one()
+                if previo:
+                    raise ValueError('Origen de ajuste directo ya utilizado')
         row = db.session.execute(text(sql), bind).fetchone()
+        if ajuste and row:
+            campo, modulo = ajuste
+            db.session.execute(text("""SELECT public.fn_contab_encolar_evento(CAST(:e AS uuid),
+                'inventario.ajuste.registrado',CAST(:o AS uuid),CAST(:d AS jsonb))"""),
+                {'e': params['p_id_empresa'], 'o': params[campo], 'd': json.dumps({'modulo_origen': modulo})})
         db.session.commit()
         if not row:
             return None
@@ -106,6 +119,16 @@ def sp_stock_saldo_upsert(p: Dict[str, Any]) -> Any:
 
 
 def sp_movimiento_inventario_crear(p: Dict[str, Any]) -> Any:
+    ajuste = None
+    if str(p.get('p_tipo_movimiento') or '').upper() in ('AJUSTE_POSITIVO','AJUSTE_NEGATIVO'):
+        from uuid import uuid4
+        p = dict(p)
+        # Para un ajuste directo, el origen discrimina la operación; no reutilizar un lote anterior.
+        p['p_id_origen'] = p.get('p_id_origen') or str(uuid4())
+        p['p_modulo_origen'] = p.get('p_modulo_origen') or 'AJUSTE_STOCK'
+        if p['p_modulo_origen'] != 'AJUSTE_STOCK':
+            raise ValueError('Ajuste directo requiere modulo AJUSTE_STOCK')
+        ajuste = ('p_id_origen', 'AJUSTE_STOCK')
     return _exec_select_json(
         """
         SELECT sp_movimiento_inventario_crear(
@@ -127,6 +150,7 @@ def sp_movimiento_inventario_crear(p: Dict[str, Any]) -> Any:
         ) AS result
         """,
         p,
+        ajuste=ajuste,
     )
 
 
@@ -190,6 +214,7 @@ def sp_cambio_masivo_completar(p: Dict[str, Any]) -> Any:
         ) AS result
         """,
         p,
+        ajuste=('p_id_cambio_masivo_stock', 'CAMBIO_MASIVO_STOCK'),
     )
 
 
@@ -204,6 +229,7 @@ def sp_inventario_cerrar(p: Dict[str, Any]) -> Any:
         ) AS result
         """,
         p,
+        ajuste=('p_id_inventario', 'AJUSTE_STOCK'),
     )
 
 

@@ -10,7 +10,7 @@ import {
   Spinner,
   Table,
 } from 'reactstrap';
-import { cerrarPeriodoContable } from '../../../_apis_/contabilidad';
+import { cerrarPeriodoContable, preflightCierre } from '../../../_apis_/contabilidad';
 import { useConfigEmpresaScope } from '../../../hooks/useConfigEmpresaScope';
 import ConfigEmpresaBar from '../../../components/ConfigEmpresaBar';
 
@@ -48,10 +48,15 @@ const CerrarPeriodo: React.FC = () => {
   const periodoActivo = periodos.find((p: { estado: string }) => p.estado === 'ABIERTO');
 
   const handleCerrar = async (id: string) => {
-    if (!window.confirm('¿Cerrar este periodo contable? No se podrán registrar más movimientos.')) return;
     setCerrando(id);
     setMensaje(null);
     try {
+      const control = await preflightCierre(id);
+      if (!control.apto || control.estado !== 'ABIERTO') {
+        setMensaje(`Cierre bloqueado. Borradores: ${control.borradores}; asientos inválidos: ${control.asientos_invalidos}; eventos pendientes: ${control.eventos_pendientes}; documentos pendientes: ${control.fuentes_pendientes}; diferencia balance: ${control.diferencia_balance}; otras cuentas: ${control.otras_cuentas}.`);
+        return;
+      }
+      if (!window.confirm('¿Cerrar este periodo? No se podrán registrar más movimientos. El cierre fiscal anual es independiente.')) return;
       await cerrarPeriodoContable(id);
       setMensaje('Periodo cerrado correctamente');
       await refetch();
@@ -69,7 +74,7 @@ const CerrarPeriodo: React.FC = () => {
         <ConfigEmpresaBar hideWhenEmpresa emptyMessage="Seleccione una empresa para ver la contabilidad." />
         <div className="d-flex justify-content-between align-items-center mb-3">
           <CardTitle tag="h4" className="mb-0">
-            Cierre anual — Periodo contable
+            Cierre de período contable
           </CardTitle>
           <div>
             <Button size="sm" color="light" onClick={() => setAnio((a) => a - 1)}>
@@ -131,7 +136,7 @@ const CerrarPeriodo: React.FC = () => {
                       <Button
                         size="sm"
                         color="warning"
-                        disabled={cerrando === p.id_periodo_contable}
+                        disabled={cerrando !== null}
                         onClick={() => handleCerrar(p.id_periodo_contable)}
                       >
                         Cerrar

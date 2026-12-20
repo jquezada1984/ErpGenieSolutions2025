@@ -21,6 +21,7 @@ def test_calc_linea_basica_con_iva():
         1,
     )
     assert out['subtotal'] == Decimal('200.00')
+    assert out['tasa_iva'] == Decimal('19.00')
     assert out['iva'] == Decimal('38.00')
     assert out['descuento_valor'] == Decimal('0.00')
     assert out['orden'] == 1

@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 from marshmallow import ValidationError
 from utils.db import db
+from utils.alcance_contable import cuenta_operativa
 from models.cuenta_impuesto import CuentaImpuesto
 
 
@@ -16,6 +17,7 @@ def crear(id_empresa: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     id_cuenta = payload.get('id_cuenta_contable')
     if not tipo or pct is None or not id_cuenta:
         raise ValidationError({'campos': ['tipo_impuesto, porcentaje e id_cuenta_contable son obligatorios']})
+    cuenta_operativa(id_empresa, id_cuenta)
     exists = CuentaImpuesto.query.filter_by(id_empresa=id_empresa, tipo_impuesto=tipo, porcentaje=pct).first()
     if exists:
         raise ValidationError({'tipo_impuesto': ['Ya existe esta combinación tipo/porcentaje']})
@@ -34,6 +36,7 @@ def actualizar(id_empresa: str, id_row: str, payload: Dict[str, Any]) -> Dict[st
     if 'porcentaje' in payload:
         row.porcentaje = payload['porcentaje']
     if 'id_cuenta_contable' in payload:
+        cuenta_operativa(id_empresa, payload['id_cuenta_contable'])
         row.id_cuenta_contable = payload['id_cuenta_contable']
     row.updated_at = datetime.utcnow()
     db.session.commit()

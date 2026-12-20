@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
 
 const GATEWAY_URL = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002').replace(/\/$/, '');
 
@@ -6,6 +7,7 @@ const apiClient = axios.create({
   baseURL: `${GATEWAY_URL}/api`,
   headers: { 'Content-Type': 'application/json' },
 });
+attachUnauthorizedInterceptor(apiClient);
 
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('accessToken');
@@ -104,3 +106,21 @@ export const descargarPdfPago = async (id) => {
   const res = await apiClient.get(`/documentos/pago/${id}`, { responseType: 'blob' });
   abrirBlobPdf(res.data, `pago-${id}.pdf`);
 };
+
+export const crearDonacion = async (payload) => unwrap(await apiClient.post('/donaciones', payload));
+export const validarDonacion = async (id) => unwrap(await apiClient.post(`/donaciones/${id}/validar`));
+export const crearPedidoFacturable = async (payload) =>
+  unwrap(await apiClient.post('/pedidos-facturables', payload));
+export const facturarPedido = async (id, payload) =>
+  unwrap(await apiClient.post(`/pedidos-facturables/${id}/facturar`, payload));
+export const crearPrestamo = async (payload) => unwrap(await apiClient.post('/prestamos', payload));
+export const cancelarPrestamo = async (id) => unwrap(await apiClient.post(`/prestamos/${id}/cancelar`));
+export const crearNomina = async (payload) => unwrap(await apiClient.post('/nominas-salario', payload));
+export const validarNomina = async (id) => unwrap(await apiClient.post(`/nominas-salario/${id}/validar`));
+export const crearPagoVario = async (payload) => unwrap(await apiClient.post('/pagos-varios', payload));
+export const validarPagoVario = async (id) => unwrap(await apiClient.post(`/pagos-varios/${id}/validar`));
+export const crearImpuestoEspecial = async (payload) =>
+  unwrap(await apiClient.post('/impuestos-especiales', payload));
+export const crearNotaDocumento = async (payload) =>
+  unwrap(await apiClient.post('/notas-documento', payload));
+

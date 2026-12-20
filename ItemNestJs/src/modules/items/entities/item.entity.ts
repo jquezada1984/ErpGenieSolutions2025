@@ -96,10 +96,12 @@ export class Item {
   @JoinColumn({ name: 'id_estado_compra' })
   estadoCompra?: EstadoCompraItem | null;
 
-  /** FK catálogo tipo ítem (PRODUCT, SERVICE, …). Sin @Field: solo uso interno / joins. */
+  /** FK catálogo tipo ítem (PRODUCT, SERVICE, …). */
+  @Field(() => TipoItemCatalogo, { nullable: true })
   @ManyToOne(() => TipoItemCatalogo, { nullable: true })
   @JoinColumn({ name: 'id_tipo_item' })
   tipoItem?: TipoItemCatalogo | null;
+
 
   @Field(() => Int, { nullable: true })
   @Column({ type: 'int', nullable: true })

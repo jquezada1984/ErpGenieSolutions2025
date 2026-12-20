@@ -31,6 +31,8 @@ const GET_BALANCE = gql`
       total_debe
       total_haber
       saldo
+      saldo_inicial
+      saldo_final
     }
   }
 `;
@@ -54,6 +56,19 @@ const GET_BALANCE_GENERAL = gql`
   }
 `;
 
+// No convertir los saldos exactos del SP a Number.
+const formatDecimal = (valor: string) => {
+  const [entero, decimal = ''] = String(valor).split('.');
+  return `${entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimal.padEnd(2, '0')}`;
+};
+
+const etiquetasBalance: Record<string, string> = {
+  ACTIVO: 'Activo', PASIVO: 'Pasivo', PATRIMONIO: 'Patrimonio registrado',
+  RESULTADOS_NO_CERRADOS: 'Resultados no cerrados',
+  OTRAS_CUENTAS_NETO: 'Otras cuentas (neto)',
+  DIFERENCIA_ACTIVO_PASIVO_PATRIMONIO: 'Diferencia del balance (debe ser cero)',
+};
+
 const InformesContables: React.FC = () => {
   const { idEmpresa } = useConfigEmpresaScope();
   const { desde: defDesde, hasta: defHasta } = rangoAnioActual();
@@ -63,9 +78,10 @@ const InformesContables: React.FC = () => {
   const [fechaHasta, setFechaHasta] = useState(defHasta);
   const [fechaCorte, setFechaCorte] = useState(defHasta);
 
-  const skipBalance = !idEmpresa || tab !== 'balance';
-  const skipResultados = !idEmpresa || tab !== 'resultados';
-  const skipGeneral = !idEmpresa || tab !== 'general';
+  const rangoValido = Boolean(fechaDesde && fechaHasta && fechaDesde <= fechaHasta);
+  const skipBalance = !idEmpresa || tab !== 'balance' || !rangoValido;
+  const skipResultados = !idEmpresa || tab !== 'resultados' || !rangoValido;
+  const skipGeneral = !idEmpresa || tab !== 'general' || !fechaCorte;
 
   const qBalance = useQuery(GET_BALANCE, {
     variables: { id_empresa: idEmpresa, fecha_desde: fechaDesde, fecha_hasta: fechaHasta },
@@ -87,6 +103,7 @@ const InformesContables: React.FC = () => {
 
   const filtrosPeriodo = (
     <div className="row g-2 mb-3">
+      {!rangoValido && <Alert color="warning">Seleccione un rango válido de fechas.</Alert>}
       <div className="col-md-3">
         <FormGroup>
           <Label>Desde</Label>
@@ -131,16 +148,18 @@ const InformesContables: React.FC = () => {
             {filtrosPeriodo}
             {qBalance.loading && <Spinner />}
             {qBalance.error && <Alert color="danger">{qBalance.error.message}</Alert>}
-            {!qBalance.loading && (
+            {!skipBalance && !qBalance.loading && !qBalance.error && (
               <Table responsive hover size="sm">
                 <thead>
                   <tr>
                     <th>Código</th>
                     <th>Cuenta</th>
                     <th>Tipo</th>
+                    <th className="text-end">Saldo inicial</th>
                     <th className="text-end">Debe</th>
                     <th className="text-end">Haber</th>
-                    <th className="text-end">Saldo</th>
+                    <th className="text-end">Movimiento neto</th>
+                    <th className="text-end">Saldo final</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -152,14 +171,18 @@ const InformesContables: React.FC = () => {
                     total_debe: number;
                     total_haber: number;
                     saldo: number;
+                    saldo_inicial: string;
+                    saldo_final: string;
                   }) => (
                     <tr key={r.cuenta_id}>
                       <td>{r.codigo}</td>
                       <td>{r.nombre}</td>
                       <td>{r.tipo}</td>
+                      <td className="text-end">{formatDecimal(r.saldo_inicial)}</td>
                       <td className="text-end">{formatMoneda(r.total_debe)}</td>
                       <td className="text-end">{formatMoneda(r.total_haber)}</td>
                       <td className="text-end">{formatMoneda(r.saldo)}</td>
+                      <td className="text-end">{formatDecimal(r.saldo_final)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -171,7 +194,7 @@ const InformesContables: React.FC = () => {
             {filtrosPeriodo}
             {qResultados.loading && <Spinner />}
             {qResultados.error && <Alert color="danger">{qResultados.error.message}</Alert>}
-            {!qResultados.loading && (
+            {!skipResultados && !qResultados.loading && !qResultados.error && (
               <Table responsive hover size="sm">
                 <thead>
                   <tr>
@@ -210,7 +233,7 @@ const InformesContables: React.FC = () => {
             </div>
             {qGeneral.loading && <Spinner />}
             {qGeneral.error && <Alert color="danger">{qGeneral.error.message}</Alert>}
-            {!qGeneral.loading && (
+            {!skipGeneral && !qGeneral.loading && !qGeneral.error && (
               <Table responsive hover size="sm">
                 <thead>
                   <tr>
@@ -224,7 +247,7 @@ const InformesContables: React.FC = () => {
                     saldo: number;
                   }, idx: number) => (
                     <tr key={`${r.tipo_cuenta}-${idx}`}>
-                      <td>{r.tipo_cuenta}</td>
+                      <td>{etiquetasBalance[r.tipo_cuenta] || r.tipo_cuenta}</td>
                       <td className="text-end">{formatMoneda(r.saldo)}</td>
                     </tr>
                   ))}
