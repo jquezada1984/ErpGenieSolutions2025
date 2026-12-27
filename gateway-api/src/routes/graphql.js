@@ -118,11 +118,6 @@ const getTargetService = (query, config) => {
     return config.nestjsService;
   }
 
-  if (query && query.includes('mutation') && query.includes('actualizarEstadoItem')) {
-    console.log('🔄 Redirigiendo mutación actualizarEstadoItem a ItemNestJs');
-    return config.itemNestJsService;
-  }
-
   // Financiero (facturas cliente, catálogos Fin*) — ANTES que `monedas` de InicioNestJs:
   // `includes('monedas')` también coincide con `monedasFin` y provocaba 500 en InicioNestJs.
   // Las cuentas bancarias NO viven aquí: van a BancoCajaNestJs (`cuentasBancarias`).
@@ -276,23 +271,12 @@ const getTargetService = (query, config) => {
     return config.nestjsService;
   }
 
-  // Catálogo almacenes vive en InicioNestJs (catálogo general)
-  if (query && query.includes('almacenes')) {
-    console.log('🔄 Redirigiendo consulta de almacenes a InicioNestJs');
-    return config.nestjsService;
-  }
-
-  // Catálogo unidades vive en InicioNestJs (catálogo general)
-  if (query && (query.includes('tiposUnidad') || query.includes('unidades'))) {
-    console.log('🔄 Redirigiendo consulta de unidades a InicioNestJs');
-    return config.nestjsService;
-  }
-
   // Módulo inventario físico / kardex / almacenes (InventarioNestJs)
+  // Debe ir ANTES del catálogo genérico `almacenes` de InicioNestJs:
+  // `includes('almacenes')` también coincide con `almacenesPorEmpresa`.
   if (query && (
     query.includes('inventariosListado') ||
     query.includes('inventarioPorId') ||
-    query.includes('actualizarEstadoInventario') ||
     query.includes('almacenesPorEmpresa') ||
     query.includes('stockPorEmpresa') ||
     query.includes('movimientosInventario') ||
@@ -306,6 +290,18 @@ const getTargetService = (query, config) => {
   )) {
     console.log('🔄 Redirigiendo consulta de inventario a InventarioNestJs');
     return config.inventarioNestJsService;
+  }
+
+  // Catálogo almacenes vive en InicioNestJs (catálogo general)
+  if (query && query.includes('almacenes')) {
+    console.log('🔄 Redirigiendo consulta de almacenes a InicioNestJs');
+    return config.nestjsService;
+  }
+
+  // Catálogo unidades vive en InicioNestJs (catálogo general)
+  if (query && (query.includes('tiposUnidad') || query.includes('unidades'))) {
+    console.log('🔄 Redirigiendo consulta de unidades a InicioNestJs');
+    return config.nestjsService;
   }
 
   // Luego verificar si es una consulta específica de menús y permisos

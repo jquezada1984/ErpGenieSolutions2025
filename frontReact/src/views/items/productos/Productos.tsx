@@ -14,13 +14,13 @@ import {
   Input,
 } from 'reactstrap';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useLazyQuery, useMutation, useQuery } from '@apollo/client';
+import { useLazyQuery, useQuery } from '@apollo/client';
 import { gql } from '@apollo/client';
 import ReactTable from 'react-table';
 import 'react-table/react-table.css';
 import useJwtPayload from '../../../hooks/useJwtPayload';
 import SelectEmpresa from '../../../components/SelectEmpresa';
-import { listarEstadosVentaItem, listarEstadosCompraItem } from '../../../_apis_/item';
+import { listarEstadosVentaItem, listarEstadosCompraItem, cambiarEstadoItem } from '../../../_apis_/item';
 
 const GET_EMPRESAS = gql`
   query GetEmpresas {
@@ -77,12 +77,6 @@ const ITEMS_LISTADO = gql`
   }
 `;
 
-const ACTUALIZAR_ESTADO_ITEM = gql`
-  mutation ActualizarEstadoItem($id_item: ID!, $estado: Boolean!) {
-    actualizarEstadoItem(id_item: $id_item, estado: $estado)
-  }
-`;
-
 interface ProductoListRow {
   id_item: string;
   id_empresa: string;
@@ -119,10 +113,6 @@ const Productos: React.FC = () => {
 
   const [getItems, { loading: queryLoading }] = useLazyQuery(ITEMS_LISTADO, {
     fetchPolicy: 'network-only',
-    errorPolicy: 'all',
-  });
-
-  const [mutateEstado] = useMutation(ACTUALIZAR_ESTADO_ITEM, {
     errorPolicy: 'all',
   });
 
@@ -214,15 +204,9 @@ const Productos: React.FC = () => {
   const handleToggleEstadoProducto = async (row: ProductoListRow) => {
     try {
       setError(null);
-      const { data, errors } = await mutateEstado({
-        variables: { id_item: row.id_item, estado: !row.estado },
-      });
-      if (errors?.length) {
-        setError(errors.map((e) => e.message).join(' | '));
-        return;
-      }
-      if (data?.actualizarEstadoItem === false) {
-        setError('No se pudo actualizar el estado del producto.');
+      const res = await cambiarEstadoItem(row.id_item, !row.estado);
+      if (res && res.success === false) {
+        setError(typeof res.error === 'string' ? res.error : 'No se pudo actualizar el estado del producto.');
         return;
       }
       await loadProductos();

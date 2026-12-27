@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders, companyIdDesdeSesion } from '../utils/companyIdSesion';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
 
@@ -10,34 +11,16 @@ const apiClient = axios.create({
 attachUnauthorizedInterceptor(apiClient);
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      const body =
-        config.data && typeof config.data === 'object' && !(config.data instanceof FormData)
-          ? config.data
-          : null;
-      if (!config.headers['X-Company-Id'] && !config.headers['x-company-id']) {
-        if (body?.id_empresa) {
-          config.headers['X-Company-Id'] = body.id_empresa;
-        } else if (payload.id_empresa) {
-          config.headers['X-Company-Id'] = payload.id_empresa;
-        }
-      }
-      if (payload.sub || payload.id) {
-        config.headers['X-User-Id'] = payload.sub || payload.id;
-      }
-    } catch {
-      /* ignore */
-    }
-  }
+  applySessionHeaders(config);
   return config;
 });
 
 function companyHeaders(idEmpresa) {
-  return idEmpresa ? { 'X-Company-Id': idEmpresa } : {};
+  const sessionId = companyIdDesdeSesion(
+    typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null,
+  );
+  const id = idEmpresa || sessionId;
+  return id ? { 'X-Company-Id': id } : {};
 }
 
 export const crearCategoriaGasto = (body, idEmpresa) =>

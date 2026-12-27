@@ -1,8 +1,6 @@
-import { Resolver, Query, Mutation, Args, ID, Int, ResolveField, Parent } from '@nestjs/graphql';
+import { Resolver, Query, Args, ID, Int, ResolveField, Parent } from '@nestjs/graphql';
 import { Tercero } from './entities/tercero.entity';
 import { TerceroService } from './tercero.service';
-import { CreateTerceroInput } from './dto/create-tercero.dto';
-import { UpdateTerceroInput } from './dto/update-tercero.dto';
 import { MediaService } from '../media/media.service';
 
 const TIPO_TERCERO_REPRESENTANTE_ID = 'ab5f5dac-d03c-42b1-92bb-97131765f213';
@@ -65,21 +63,6 @@ export class TerceroResolver {
     @Args('id_empresa', { type: () => ID }) id_empresa: string,
   ): Promise<Tercero[]> {
     return this.terceroService.findRepresentantesPorEmpresa(id_empresa);
-  }
-
-  @Mutation(() => Tercero, { name: 'createTercero' })
-  create(@Args('input') input: CreateTerceroInput): Promise<Tercero> {
-    return this.terceroService.create(input);
-  }
-
-  @Mutation(() => Tercero, { name: 'updateTercero' })
-  update(@Args('input') input: UpdateTerceroInput): Promise<Tercero> {
-    return this.terceroService.update(input);
-  }
-
-  @Mutation(() => Boolean, { name: 'removeTercero' })
-  remove(@Args('id_tercero') id_tercero: string): Promise<boolean> {
-    return this.terceroService.remove(id_tercero);
   }
 
   @ResolveField(() => String, { nullable: true })

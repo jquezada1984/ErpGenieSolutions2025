@@ -2,6 +2,7 @@ import { ApolloClient, InMemoryCache, createHttpLink, from } from '@apollo/clien
 import { setContext } from '@apollo/client/link/context';
 import { onError } from '@apollo/client/link/error';
 import { clearSessionAndRedirectToLogin, isGraphqlAuthFailure } from '../utils/sessionAuth';
+import { companyIdDesdeSesion } from '../utils/companyIdSesion';
 
 // URL del gateway: todo GraphQL (auth, menú, terceros…) pasa por aquí; el gateway enruta a cada NestJS.
 const GATEWAY_GRAPHQL_URL = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002').replace(/\/$/, '') + '/graphql';
@@ -20,26 +21,6 @@ const mainHttpLink = createHttpLink({
 const menuHttpLink = createHttpLink({
   uri: menuGraphqlUri.includes('/graphql') ? menuGraphqlUri : `${menuGraphqlUri}/graphql`,
 });
-
-function companyIdDesdeSesion(token: string | null): string {
-  let fromJwt = '';
-  let scope = 'EMPRESA';
-  if (token) {
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      fromJwt = payload.id_empresa || '';
-      scope = String(payload.scope_acceso || 'EMPRESA').trim().toUpperCase();
-    } catch {
-      /* ignore */
-    }
-  }
-  if (scope !== 'GLOBAL') return fromJwt;
-  try {
-    return sessionStorage.getItem('erp.id_empresa') || fromJwt;
-  } catch {
-    return fromJwt;
-  }
-}
 
 // Middleware para agregar token de autenticación
 const authLink = setContext((_, { headers }) => {

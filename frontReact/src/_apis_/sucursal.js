@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders } from '../utils/companyIdSesion';
 
 // URL base del Gateway API
 const API_URL = `${import.meta.env.VITE_GATEWAY_URL}/api/sucursales`;
@@ -12,6 +13,11 @@ const apiClient = axios.create({
   },
 });
 attachUnauthorizedInterceptor(apiClient);
+
+apiClient.interceptors.request.use((config) => {
+  applySessionHeaders(config);
+  return config;
+});
 
 // Interceptor para manejar errores
 apiClient.interceptors.response.use(
@@ -66,7 +72,7 @@ export const eliminarSucursal = async (id) => {
 // Cambiar estado de sucursal
 export const cambiarEstadoSucursal = async (id, estado) => {
   try {
-    const response = await apiClient.put(`/${id}/estado`, { estado });
+    const response = await apiClient.patch(`/${id}/estado`, { estado });
     return response.data;
   } catch (error) {
     console.error('❌ Error al cambiar estado de sucursal:', error);

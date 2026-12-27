@@ -98,11 +98,6 @@ type ItemDetalleEdicion {
   volumen: Float
 }
 
-type Mutation {
-  actualizarEstadoInventario(estado: Boolean!, id_inventario: ID!): Boolean!
-  actualizarEstadoItem(estado: Boolean!, id_item: ID!): Boolean!
-}
-
 type NaturalezaItem {
   codigo: String!
   descripcion: String

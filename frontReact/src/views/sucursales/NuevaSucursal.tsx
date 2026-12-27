@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Card, CardBody, CardTitle, Button, Form, FormGroup, Label, Input, Alert, Row, Col } from 'reactstrap';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useMutation, gql } from '@apollo/client';
+import { useQuery, gql } from '@apollo/client';
+import { crearSucursal } from '../../_apis_/sucursal';
 
 // Consulta GraphQL para obtener empresas
 const GET_EMPRESAS = gql`
@@ -11,32 +12,6 @@ const GET_EMPRESAS = gql`
       nombre
       ruc
       estado
-    }
-  }
-`;
-
-// Mutación GraphQL para crear sucursal
-const CREAR_SUCURSAL = gql`
-  mutation CrearSucursal(
-    $id_empresa: ID!
-    $nombre: String!
-    $direccion: String
-    $telefono: String
-    $codigo_establecimiento: String
-  ) {
-    crearSucursal(
-      id_empresa: $id_empresa
-      nombre: $nombre
-      direccion: $direccion
-      telefono: $telefono
-      codigo_establecimiento: $codigo_establecimiento
-    ) {
-      id_sucursal
-      nombre
-      direccion
-      telefono
-      estado
-      codigo_establecimiento
     }
   }
 `;
@@ -63,9 +38,6 @@ const NuevaSucursal: React.FC = () => {
 
   // Consulta GraphQL para obtener empresas
   const { loading: loadingEmpresas, error: errorEmpresas, data: empresasData } = useQuery(GET_EMPRESAS);
-
-  // Mutación GraphQL - sin refetchQueries para confiar en la recarga manual
-  const [crearSucursal] = useMutation(CREAR_SUCURSAL);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -101,14 +73,12 @@ const NuevaSucursal: React.FC = () => {
     }
 
     try {
-      const result = await crearSucursal({
-        variables: {
-          id_empresa: formData.id_empresa,
-          nombre: formData.nombre.trim(),
-          direccion: formData.direccion.trim() || null,
-          telefono: formData.telefono.trim() || null,
-          codigo_establecimiento: formData.codigo_establecimiento
-        }
+      await crearSucursal({
+        id_empresa: formData.id_empresa,
+        nombre: formData.nombre.trim(),
+        direccion: formData.direccion.trim() || null,
+        telefono: formData.telefono.trim() || null,
+        codigo_establecimiento: formData.codigo_establecimiento
       });
 
       setSuccess(true);
@@ -117,8 +87,8 @@ const NuevaSucursal: React.FC = () => {
       setTimeout(() => {
         navigate('/sucursales');
       }, 2000);
-    } catch (err: any) {
-      setError(err.message || 'Error al crear la sucursal');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al crear la sucursal');
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { useQuery, useMutation, gql } from '@apollo/client';
+import { useQuery, gql } from '@apollo/client';
 import { Card, CardBody, CardTitle, Button, Alert, Container, Row, Col, Badge, Spinner } from 'reactstrap';
+import {
+  crearSucursal,
+  actualizarSucursal,
+  eliminarSucursal,
+  cambiarEstadoSucursal,
+} from '../_apis_/sucursal';
 
 // Consultas GraphQL para Sucursal
 const GET_SUCURSALES = gql`
@@ -76,74 +82,13 @@ const GET_EMPRESAS = gql`
   }
 `;
 
-// Mutaciones GraphQL para Sucursal
-const CREAR_SUCURSAL = gql`
-  mutation CrearSucursal(
-    $id_empresa: ID!
-    $nombre: String!
-    $direccion: String
-    $telefono: String
-    $codigo_establecimiento: String
-  ) {
-    crearSucursal(
-      id_empresa: $id_empresa
-      nombre: $nombre
-      direccion: $direccion
-      telefono: $telefono
-      codigo_establecimiento: $codigo_establecimiento
-    ) {
-      id_sucursal
-      nombre
-      direccion
-      telefono
-      estado
-      codigo_establecimiento
-    }
-  }
-`;
-
-const ACTUALIZAR_SUCURSAL = gql`
-  mutation ActualizarSucursal(
-    $id_sucursal: ID!
-    $nombre: String
-    $direccion: String
-    $telefono: String
-    $estado: Boolean
-    $codigo_establecimiento: String
-  ) {
-    actualizarSucursal(
-      id_sucursal: $id_sucursal
-      nombre: $nombre
-      direccion: $direccion
-      telefono: $telefono
-      estado: $estado
-      codigo_establecimiento: $codigo_establecimiento
-    ) {
-      id_sucursal
-      nombre
-      direccion
-      telefono
-      estado
-      codigo_establecimiento
-    }
-  }
-`;
-
-const ELIMINAR_SUCURSAL = gql`
-  mutation EliminarSucursal($id_sucursal: ID!) {
-    eliminarSucursal(id_sucursal: $id_sucursal)
-  }
-`;
-
-const CAMBIAR_ESTADO_SUCURSAL = gql`
-  mutation CambiarEstadoSucursal($id_sucursal: ID!, $estado: Boolean!) {
-    cambiarEstadoSucursal(id_sucursal: $id_sucursal, estado: $estado)
-  }
-`;
-
 const SucursalesGraphQL = () => {
   const [selectedEmpresa, setSelectedEmpresa] = useState<string>('');
   const [selectedSucursal, setSelectedSucursal] = useState<string>('');
+  const [creatingSucursal, setCreatingSucursal] = useState(false);
+  const [updatingSucursal, setUpdatingSucursal] = useState(false);
+  const [deletingSucursal, setDeletingSucursal] = useState(false);
+  const [changingEstado, setChangingEstado] = useState(false);
   const [formData, setFormData] = useState({
     id_empresa: '',
     nombre: '',
@@ -153,7 +98,7 @@ const SucursalesGraphQL = () => {
   });
 
   // Consultas
-  const { loading: loadingSucursales, error: errorSucursales, data: sucursalesData } = useQuery(GET_SUCURSALES);
+  const { loading: loadingSucursales, error: errorSucursales, data: sucursalesData, refetch: refetchSucursales } = useQuery(GET_SUCURSALES);
   const { loading: loadingSucursal, error: errorSucursal, data: sucursalData } = useQuery(GET_SUCURSAL, {
     variables: { id_sucursal: selectedSucursal },
     skip: !selectedSucursal
@@ -164,20 +109,6 @@ const SucursalesGraphQL = () => {
   });
   const { loading: loadingEmpresas, error: errorEmpresas, data: empresasData } = useQuery(GET_EMPRESAS);
 
-  // Mutaciones
-  const [crearSucursal, { loading: creatingSucursal }] = useMutation(CREAR_SUCURSAL, {
-    refetchQueries: [{ query: GET_SUCURSALES }]
-  });
-  const [actualizarSucursal, { loading: updatingSucursal }] = useMutation(ACTUALIZAR_SUCURSAL, {
-    refetchQueries: [{ query: GET_SUCURSALES }]
-  });
-  const [eliminarSucursal, { loading: deletingSucursal }] = useMutation(ELIMINAR_SUCURSAL, {
-    refetchQueries: [{ query: GET_SUCURSALES }]
-  });
-  const [cambiarEstadoSucursal, { loading: changingEstado }] = useMutation(CAMBIAR_ESTADO_SUCURSAL, {
-    refetchQueries: [{ query: GET_SUCURSALES }]
-  });
-
   // Función para crear sucursal
   const handleCrearSucursal = async () => {
     if (!formData.id_empresa || !formData.nombre.trim()) {
@@ -186,15 +117,15 @@ const SucursalesGraphQL = () => {
     }
 
     try {
+      setCreatingSucursal(true);
       await crearSucursal({
-        variables: {
-          id_empresa: formData.id_empresa,
-          nombre: formData.nombre.trim(),
-          direccion: formData.direccion.trim() || null,
-          telefono: formData.telefono.trim() || null,
-          codigo_establecimiento: formData.codigo_establecimiento
-        }
+        id_empresa: formData.id_empresa,
+        nombre: formData.nombre.trim(),
+        direccion: formData.direccion.trim() || null,
+        telefono: formData.telefono.trim() || null,
+        codigo_establecimiento: formData.codigo_establecimiento
       });
+      await refetchSucursales();
       alert('Sucursal creada exitosamente');
       // Limpiar formulario
       setFormData({
@@ -207,6 +138,8 @@ const SucursalesGraphQL = () => {
     } catch (error) {
       console.error('Error creando sucursal:', error);
       alert('Error al crear sucursal');
+    } finally {
+      setCreatingSucursal(false);
     }
   };
 
@@ -215,18 +148,19 @@ const SucursalesGraphQL = () => {
     if (!selectedSucursal) return;
     
     try {
-      await actualizarSucursal({
-        variables: {
-          id_sucursal: selectedSucursal,
-          nombre: 'Sucursal Actualizada',
-          direccion: 'Nueva dirección',
-          telefono: '987654321'
-        }
+      setUpdatingSucursal(true);
+      await actualizarSucursal(selectedSucursal, {
+        nombre: 'Sucursal Actualizada',
+        direccion: 'Nueva dirección',
+        telefono: '987654321'
       });
+      await refetchSucursales();
       alert('Sucursal actualizada exitosamente');
     } catch (error) {
       console.error('Error actualizando sucursal:', error);
       alert('Error al actualizar sucursal');
+    } finally {
+      setUpdatingSucursal(false);
     }
   };
 
@@ -236,14 +170,16 @@ const SucursalesGraphQL = () => {
     
     if (window.confirm('¿Estás seguro de que quieres eliminar esta sucursal?')) {
       try {
-        await eliminarSucursal({
-          variables: { id_sucursal: selectedSucursal }
-        });
+        setDeletingSucursal(true);
+        await eliminarSucursal(selectedSucursal);
+        await refetchSucursales();
         alert('Sucursal eliminada exitosamente');
         setSelectedSucursal('');
       } catch (error) {
         console.error('Error eliminando sucursal:', error);
         alert('Error al eliminar sucursal');
+      } finally {
+        setDeletingSucursal(false);
       }
     }
   };
@@ -251,16 +187,15 @@ const SucursalesGraphQL = () => {
   // Función para cambiar estado de sucursal
   const handleCambiarEstado = async (idSucursal: string, nuevoEstado: boolean) => {
     try {
-      await cambiarEstadoSucursal({
-        variables: {
-          id_sucursal: idSucursal,
-          estado: nuevoEstado
-        }
-      });
+      setChangingEstado(true);
+      await cambiarEstadoSucursal(idSucursal, nuevoEstado);
+      await refetchSucursales();
       alert(`Estado de sucursal cambiado a ${nuevoEstado ? 'activo' : 'inactivo'}`);
     } catch (error) {
       console.error('Error cambiando estado:', error);
       alert('Error al cambiar estado');
+    } finally {
+      setChangingEstado(false);
     }
   };
 

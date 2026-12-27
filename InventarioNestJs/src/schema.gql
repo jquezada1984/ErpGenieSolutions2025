@@ -1,0 +1,188 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+type AlmacenListado {
+  almacen_ref: String
+  codigo_postal: String
+  descripcion: String
+  direccion: String
+  estado: Boolean
+  id_almacen: ID!
+  id_empresa: ID
+  id_pais: ID
+  id_provincia: ID
+  nombre: String
+  poblacion: String
+  telefono: String
+}
+
+type CambioMasivoListado {
+  almacen_nombre: String
+  concepto: String
+  estado_operacion: String
+  fecha_movimiento: String
+  id_almacen: ID
+  id_cambio_masivo_stock: ID!
+  id_empresa: ID
+  referencia: String
+}
+
+"""Cabecera de inventario para detalle/edición (lectura)."""
+type InventarioDetalle {
+  almacen: String
+  created_at: String
+  created_by: ID
+  estado: Boolean
+  estado_inventario: String
+  etiqueta: String
+  fecha_cierre: String
+  fecha_inicio: String
+  id_almacen: ID
+  id_empresa: ID
+  id_inventario: ID!
+  inventario_ref: String
+  observacion: String
+  product: Int!
+  updated_at: String
+  updated_by: ID
+}
+
+type InventarioLineaListado {
+  diferencia: Float
+  etiqueta: String
+  id_inventario: ID
+  id_inventario_detalle: ID!
+  id_item: ID
+  observacion: String
+  producto_ref: String
+  stock_contado: Float
+  stock_sistema: Float
+}
+
+type InventarioListado {
+  almacen: String
+  estado: Boolean
+  estado_inventario: String
+  etiqueta: String
+  id_almacen: ID
+  id_empresa: ID
+  id_inventario: ID!
+  inventario_ref: String
+  observacion: String
+  product: Int!
+}
+
+type LoteSerieListado {
+  almacen_nombre: String
+  cantidad_actual: Float
+  codigo_lote_serie: String
+  estado: Boolean
+  etiqueta: String
+  fecha_caducidad: String
+  fecha_limite_venta: String
+  id_almacen: ID
+  id_empresa: ID
+  id_item: ID
+  id_lote_serie: ID!
+  observacion: String
+  producto_ref: String
+}
+
+type MovimientoListado {
+  almacen_nombre: String
+  cantidad: Float
+  concepto: String
+  costo_total: Float
+  costo_unitario: Float
+  etiqueta: String
+  fecha_movimiento: String
+  id_almacen: ID
+  id_asiento_contable: ID
+  id_empresa: ID
+  id_item: ID
+  id_movimiento_inventario: ID!
+  id_origen: ID
+  modulo_origen: String
+  producto_ref: String
+  referencia: String
+  tipo_movimiento: String
+}
+
+type Query {
+  almacenesPorEmpresa(id_empresa: ID, solo_activos: Boolean = true): [AlmacenListado!]!
+  cambiosMasivosStock(id_empresa: ID): [CambioMasivoListado!]!
+  inventarioLineas(id_empresa: ID, id_inventario: ID!): [InventarioLineaListado!]!
+  inventarioPorId(id_empresa: ID, id_inventario: ID!): InventarioDetalle
+  inventariosListado(estado_inventario: String, etiqueta: String, id_almacen: ID, id_empresa: ID, id_inventario: ID, inventario_ref: String, product: String, warehouse: String): [InventarioListado!]!
+  lotesSerie(id_almacen: ID, id_empresa: ID, id_item: ID): [LoteSerieListado!]!
+  movimientosInventario(fecha_desde: String, fecha_hasta: String, id_almacen: ID, id_empresa: ID, id_item: ID, modulo_origen: String, tipo_movimiento: String): [MovimientoListado!]!
+  stockAFecha(fecha: String!, id_almacen: ID, id_empresa: ID!, id_item: ID): [StockAFechaListado!]!
+  stockPorEmpresa(etiqueta: String, id_almacen: ID, id_empresa: ID, id_item: ID, referencia: String): [StockListado!]!
+  stockReposicion(id_almacen: ID, id_empresa: ID!): [StockReposicionListado!]!
+  stockValoracionPmp(id_almacen: ID, id_empresa: ID!): [StockValoracionListado!]!
+  transferenciasStock(id_empresa: ID): [TransferenciaListado!]!
+}
+
+type StockAFechaListado {
+  almacen_nombre: String
+  etiqueta: String
+  id_almacen: ID
+  id_item: ID
+  producto_ref: String
+  stock_a_fecha: Float
+}
+
+type StockListado {
+  almacen_nombre: String
+  estado: Boolean
+  etiqueta: String
+  id_almacen: ID
+  id_empresa: ID
+  id_item: ID
+  id_stock_producto_almacen: ID!
+  producto_ref: String
+  stock_alerta: Float
+  stock_deseado: Float
+  stock_disponible: Float
+  stock_fisico: Float
+  stock_reservado: Float
+  stock_virtual: Float
+}
+
+type StockReposicionListado {
+  almacen_nombre: String
+  etiqueta: String
+  faltante: Float
+  id_almacen: ID
+  id_item: ID
+  id_stock_producto_almacen: ID
+  producto_ref: String
+  stock_deseado: Float
+  stock_fisico: Float
+  umbral_alerta: Float
+}
+
+type StockValoracionListado {
+  almacen_nombre: String
+  etiqueta: String
+  id_almacen: ID
+  id_item: ID
+  pmp: Float
+  producto_ref: String
+  stock_fisico: Float
+  valor_total: Float
+}
+
+type TransferenciaListado {
+  almacen_destino: String
+  almacen_origen: String
+  estado_transferencia: String
+  fecha_transferencia: String
+  id_almacen_destino: ID
+  id_almacen_origen: ID
+  id_empresa: ID
+  id_transferencia_stock: ID!
+  observacion: String
+  transferencia_ref: String
+}

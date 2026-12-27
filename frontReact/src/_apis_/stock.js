@@ -3,6 +3,7 @@
  */
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders } from '../utils/companyIdSesion';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
 
@@ -14,21 +15,7 @@ attachUnauthorizedInterceptor(apiClient);
 
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('accessToken');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        if (payload.id_empresa) config.headers['X-Company-Id'] = payload.id_empresa;
-        if (payload.sub || payload.id) config.headers['X-User-Id'] = payload.sub || payload.id;
-      } catch (e) {
-        console.warn('No se pudo extraer headers del token:', e);
-      }
-    }
-    // Permitir override de empresa (GLOBAL) desde el body
-    if (config.data?.id_empresa) {
-      config.headers['X-Company-Id'] = config.data.id_empresa;
-    }
+    applySessionHeaders(config);
     return config;
   },
   (error) => Promise.reject(error)

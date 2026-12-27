@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders } from '../utils/companyIdSesion';
 
 // URL base del Gateway API
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
@@ -13,30 +14,9 @@ const apiClient = axios.create({
 });
 attachUnauthorizedInterceptor(apiClient);
 
-// Interceptor para agregar headers de autenticación y empresa
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('accessToken');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    // Obtener id_empresa e id_usuario del token o localStorage
-    try {
-      if (token) {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        // Intentar obtener id_empresa del token o usar el que viene en el body
-        if (payload.id_empresa) {
-          config.headers['X-Company-Id'] = payload.id_empresa;
-        }
-        if (payload.sub || payload.id) {
-          config.headers['X-User-Id'] = payload.sub || payload.id;
-        }
-      }
-    } catch (e) {
-      console.warn('No se pudo extraer headers del token:', e);
-    }
-
+    applySessionHeaders(config);
     return config;
   },
   (error) => {

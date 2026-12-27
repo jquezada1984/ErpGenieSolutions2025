@@ -1,4 +1,4 @@
-import { Args, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, ID, Query, Resolver } from '@nestjs/graphql';
 import { InventarioListado } from './objects/inventario-listado.object';
 import { InventarioDetalle } from './objects/inventario-detalle.object';
 import {
@@ -18,14 +18,6 @@ import { InventarioService } from './inventario.service';
 @Resolver()
 export class InventarioResolver {
   constructor(private readonly inventarioService: InventarioService) {}
-
-  @Mutation(() => Boolean, { name: 'actualizarEstadoInventario' })
-  async actualizarEstadoInventario(
-    @Args('id_inventario', { type: () => ID }) id_inventario: string,
-    @Args('estado', { type: () => Boolean }) estado: boolean,
-  ): Promise<boolean> {
-    return this.inventarioService.actualizarEstadoInventario(id_inventario, estado);
-  }
 
   @Query(() => [InventarioListado], { name: 'inventariosListado' })
   async inventariosListado(

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders } from '../utils/companyIdSesion';
 
 const base = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002').replace(/\/$/, '');
 
@@ -7,24 +8,7 @@ const client = axios.create({ baseURL: `${base}/api/catalogos` });
 attachUnauthorizedInterceptor(client);
 
 client.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      const scope = String(payload.scope_acceso || 'EMPRESA').toUpperCase();
-      const fromSession = sessionStorage.getItem('configuracion.id_empresa') || '';
-      const companyId =
-        scope === 'GLOBAL' ? fromSession || payload.id_empresa || '' : payload.id_empresa || '';
-      if (companyId) config.headers['X-Company-Id'] = companyId;
-      if (payload.sub || payload.id || payload.userId) {
-        config.headers['X-User-Id'] = payload.sub || payload.id || payload.userId;
-      }
-      config.headers['X-Scope-Acceso'] = scope;
-    } catch {
-      /* ignore */
-    }
-  }
+  applySessionHeaders(config);
   return config;
 });
 

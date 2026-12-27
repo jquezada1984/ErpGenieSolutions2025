@@ -13,12 +13,13 @@ import {
   Label,
   Row,
 } from 'reactstrap';
-import { gql, useLazyQuery, useMutation, useQuery } from '@apollo/client';
+import { gql, useLazyQuery, useQuery } from '@apollo/client';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ReactTable from 'react-table';
 import 'react-table/react-table.css';
 import useJwtPayload from '../../../hooks/useJwtPayload';
 import SelectEmpresa from '../../../components/SelectEmpresa';
+import { actualizarEstadoInventario } from '../../../_apis_/inventario';
 
 const GET_EMPRESAS = gql`
   query GetEmpresasInventarioListado {
@@ -60,12 +61,6 @@ const INVENTARIOS_LISTADO = gql`
   }
 `;
 
-const ACTUALIZAR_ESTADO_INVENTARIO = gql`
-  mutation ActualizarEstadoInventario($id_inventario: ID!, $estado: Boolean!) {
-    actualizarEstadoInventario(id_inventario: $id_inventario, estado: $estado)
-  }
-`;
-
 type InventarioRow = {
   id_inventario: string;
   ref: string;
@@ -99,10 +94,6 @@ const Inventarios: React.FC = () => {
     fetchPolicy: 'network-only',
     errorPolicy: 'all',
   });
-  const [mutateEstadoInventario] = useMutation(ACTUALIZAR_ESTADO_INVENTARIO, {
-    errorPolicy: 'all',
-  });
-
   const { data: empresasData } = useQuery(GET_EMPRESAS, { skip: scope !== 'GLOBAL' });
   const empresas = empresasData?.empresas || [];
 
@@ -210,14 +201,11 @@ const Inventarios: React.FC = () => {
       try {
         setError(null);
         setSuccess(null);
-        const { data, errors } = await mutateEstadoInventario({
-          variables: { id_inventario: row.id_inventario, estado: estadoNuevo },
-        });
-        if (errors?.length) {
-          throw new Error(errors.map((e) => e.message).join(' | '));
-        }
-        if (data?.actualizarEstadoInventario === false) {
-          throw new Error('No se pudo actualizar el estado del inventario.');
+        const res = await actualizarEstadoInventario(row.id_inventario, estadoNuevo);
+        if (res && res.success === false) {
+          throw new Error(
+            typeof res.error === 'string' ? res.error : 'No se pudo actualizar el estado del inventario.',
+          );
         }
         setSuccess('Estado de inventario actualizado correctamente.');
         await loadInventarios();

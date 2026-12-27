@@ -16,6 +16,7 @@ from marshmallow import ValidationError
 from schemas.item_schema import ItemCreateSchema, ItemUpdateServicioSchema
 from repositories.item_repository import (
     create_item_row,
+    cambiar_estado_item,
     update_item_row,
     fetch_item_row_for_merge,
     fetch_id_tipo_comportamiento_by_codigo,
@@ -562,4 +563,27 @@ def servicio_actualizar_servicio(
         "success": True,
         "message": "Servicio actualizado",
         "id_item": str(id_item).strip(),
+    }
+
+
+def servicio_cambiar_estado_item(
+    id_item: str,
+    *,
+    id_empresa: str,
+    estado: bool,
+    user_id: Optional[str],
+) -> Dict[str, Any]:
+    iid = str(id_item or "").strip()
+    eid = str(id_empresa or "").strip()
+    if not iid or not eid:
+        raise ValidationError({"id_item": ["id_item e id_empresa son obligatorios"]})
+    uid = _uuid_or_none(user_id) if user_id else None
+    result = cambiar_estado_item(iid, eid, bool(estado), uid)
+    if not result.get("success"):
+        raise LookupError(result.get("error") or "item_not_found")
+    return {
+        "success": True,
+        "message": "Estado actualizado",
+        "id_item": iid,
+        "estado": bool(estado),
     }

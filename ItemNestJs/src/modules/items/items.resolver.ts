@@ -1,4 +1,4 @@
-import { Args, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, ID, Query, Resolver } from '@nestjs/graphql';
 import { Item } from './entities/item.entity';
 import { ItemDetalleEdicion } from './objects/item-detalle-edicion.object';
 import { ItemsService } from './items.service';
@@ -38,21 +38,4 @@ export class ItemsResolver {
       codigo_tipo_item: codigo_tipo_item ?? undefined,
     });
   }
-
-  @Mutation(() => Boolean, { name: 'actualizarEstadoItem' })
-  async actualizarEstadoItem(
-    @Args('id_item', { type: () => ID }) id_item: string,
-    @Args('estado') estado: boolean,
-  ): Promise<boolean> {
-    return this.itemsService.actualizarEstado(id_item, estado);
-  }
-
-  @Mutation(() => Boolean, { name: 'actualizarEstadoInventario' })
-  async actualizarEstadoInventario(
-    @Args('id_inventario', { type: () => ID }) id_inventario: string,
-    @Args('estado', { type: () => Boolean }) estado: boolean,
-  ): Promise<boolean> {
-    return this.itemsService.actualizarEstadoInventario(id_inventario, estado);
-  }
-
 }

@@ -6,6 +6,7 @@ from services.item_service import (
     servicio_crear_item,
     servicio_actualizar_item,
     servicio_actualizar_servicio,
+    servicio_cambiar_estado_item,
 )
 from services.etiqueta_categoria_service import (
     servicio_cambiar_estado_etiqueta_categoria,
@@ -85,6 +86,38 @@ def crear_item():
         return jsonify({"success": False, "error": "No se pudo guardar el producto. Intente de nuevo."}), 500
     except Exception as e:
         return jsonify({"success": False, "error": str(e) or "Error inesperado al crear el producto"}), 500
+
+
+@item_bp.route("/item/<id_item>/estado", methods=["PATCH", "OPTIONS"])
+@item_bp.route("/item/<id_item>/estado/", methods=["PATCH", "OPTIONS"])
+def cambiar_estado_item_route(id_item: str):
+    if request.method == "OPTIONS":
+        return "", 204
+
+    id_empresa_hdr, user_id = _ctx_empresa_user()
+    body = request.get_json(silent=True) or {}
+    id_empresa = (body.get("id_empresa") or id_empresa_hdr or "").strip()
+    if not id_empresa:
+        return jsonify({"success": False, "error": "Falta id_empresa en body o header X-Company-Id"}), 400
+    if "estado" not in body:
+        return jsonify({"success": False, "error": "Falta el campo estado"}), 400
+
+    try:
+        res = servicio_cambiar_estado_item(
+            id_item,
+            id_empresa=id_empresa,
+            estado=bool(body.get("estado")),
+            user_id=user_id,
+        )
+        return jsonify(res), 200
+    except ValidationError as ve:
+        return jsonify({"success": False, "errors": ve.messages}), 400
+    except LookupError:
+        return jsonify({"success": False, "error": "Ítem no encontrado o sin permiso para actualizarlo"}), 404
+    except SQLAlchemyError:
+        return jsonify({"success": False, "error": "No se pudo cambiar el estado. Intente de nuevo."}), 500
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e) or "Error inesperado al cambiar el estado"}), 500
 
 
 @item_bp.route("/item/<id_item>", methods=["PUT", "OPTIONS"])

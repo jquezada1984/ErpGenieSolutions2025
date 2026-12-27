@@ -64,7 +64,7 @@ async function cambiarEstadoSucursal(request, reply) {
     const { estado } = request.body;
     console.log('🔄 Gateway: Cambiando estado de sucursal:', id, estado);
     
-    const response = await pythonService.patch(`/api/sucursales/${id}/estado`, { estado });
+    const response = await pythonService.put(`/api/sucursales/${id}/estado`, { estado });
     
     console.log('✅ Gateway: Estado de sucursal cambiado exitosamente');
     reply.send(response.data);

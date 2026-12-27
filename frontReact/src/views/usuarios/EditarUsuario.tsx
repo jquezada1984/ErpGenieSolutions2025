@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardBody, CardTitle, Button, Form, FormGroup, Label, Input, Alert, Row, Col, Spinner, Badge } from 'reactstrap';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery, gql, useMutation } from '@apollo/client';
-import { cambiarPasswordUsuario } from '../../_apis_/usuario';
-import { GET_USUARIOS } from './Usuarios';
+import { useQuery, gql } from '@apollo/client';
+import { cambiarPasswordUsuario, actualizarUsuario } from '../../_apis_/usuario';
 import useJwtPayload from '../../hooks/useJwtPayload';
 import { isScopeGlobal } from '../../utils/scopeAcceso';
 
@@ -65,51 +64,6 @@ const GET_PERFILES = gql`
   }
 `;
 
-const ACTUALIZAR_USUARIO = gql`
-  mutation ActualizarUsuario(
-    $id_usuario: ID!
-    $id_empresa: ID
-    $id_perfil: ID
-    $username: String
-    $nombre_completo: String
-    $email: String
-    $estado: Boolean
-    $scope_acceso: String
-  ) {
-    actualizarUsuario(
-      id_usuario: $id_usuario
-      id_empresa: $id_empresa
-      id_perfil: $id_perfil
-      username: $username
-      nombre_completo: $nombre_completo
-      email: $email
-      estado: $estado
-      scope_acceso: $scope_acceso
-    ) {
-      id_usuario
-      id_empresa
-      id_perfil
-      username
-      nombre_completo
-      email
-      estado
-      scope_acceso
-      empresa {
-        id_empresa
-        nombre
-        ruc
-        estado
-      }
-      perfil {
-        id_perfil
-        nombre
-        descripcion
-        estado
-      }
-    }
-  }
-`;
-
 interface Empresa {
   id_empresa: string;
   nombre: string;
@@ -153,8 +107,7 @@ const EditarUsuario: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
 
-  // Red al cargar: tras guardar, la mutación refetch deja lista y detalle alineados con Nest/TypeORM.
-  const { loading: loadingUsuario, error: queryError, data } = useQuery(GET_USUARIO, {
+  const { loading: loadingUsuario, error: queryError, data, refetch } = useQuery(GET_USUARIO, {
     variables: { id_usuario: id },
     skip: !id,
     fetchPolicy: 'network-only',
@@ -165,8 +118,6 @@ const EditarUsuario: React.FC = () => {
 
   // Consulta GraphQL para obtener perfiles desde InicioNestJS
   const { loading: loadingPerfiles, error: errorPerfiles, data: perfilesData } = useQuery(GET_PERFILES);
-
-  const [mutateActualizarUsuario, { loading: mutationLoading }] = useMutation(ACTUALIZAR_USUARIO);
 
   useEffect(() => {
     if (data?.usuario) {
@@ -255,8 +206,7 @@ const EditarUsuario: React.FC = () => {
     }
 
     try {
-      const variables: Record<string, unknown> = {
-        id_usuario: id,
+      const payload: Record<string, unknown> = {
         id_empresa: formData.id_empresa,
         id_perfil: formData.id_perfil,
         username: formData.username.trim(),
@@ -265,33 +215,20 @@ const EditarUsuario: React.FC = () => {
         estado: formData.estado,
       };
       if (puedeEditarAlcance) {
-        variables.scope_acceso =
+        payload.scope_acceso =
           String(formData.scope_acceso || 'EMPRESA').trim().toUpperCase() === 'GLOBAL' ? 'GLOBAL' : 'EMPRESA';
       }
 
-      const result = await mutateActualizarUsuario({
-        variables,
-        refetchQueries: [
-          { query: GET_USUARIO, variables: { id_usuario: id } },
-          { query: GET_USUARIOS },
-        ],
-        awaitRefetchQueries: true,
-      });
-
-      if (result.errors?.length) {
-        throw new Error(result.errors.map((e) => e.message).join('; '));
-      }
-      if (!result.data?.actualizarUsuario) {
-        throw new Error('No se pudo actualizar el usuario');
-      }
+      await actualizarUsuario(id, payload);
+      await refetch();
 
       setSuccess(true);
 
       setTimeout(() => {
         navigate('/usuario');
       }, 2000);
-    } catch (err: any) {
-      setError(err.message || 'Error al actualizar el usuario');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al actualizar el usuario');
     } finally {
       setLoading(false);
     }

@@ -259,29 +259,6 @@ type Moneda {
 }
 
 type Mutation {
-  actualizarItem(badge_text: String, es_clickable: Boolean, estado: Boolean, etiqueta: String, icono: String, id_item: ID!, muestra_badge: Boolean, orden: Int, ruta: String, updated_by: ID): MenuItem
-  actualizarPerfil(descripcion: String, estado: Boolean, id_perfil: ID!, nombre: String): Perfil
-  actualizarPermisoMenu(id_item: ID!, id_perfil: ID!, permitido: Boolean!): PerfilMenuPermiso!
-  actualizarSeccion(icono: String, id_seccion: ID!, nombre: String, orden: Int): MenuSeccion
-  actualizarSucursal(codigo_establecimiento: String, direccion: String, estado: Boolean, id_sucursal: ID!, nombre: String, telefono: String): Sucursal
-  actualizarUsuario(email: String, estado: Boolean, id_empresa: ID, id_perfil: ID, id_usuario: ID!, nombre_completo: String, password: String, scope_acceso: String, username: String): Usuario
-  cambiarEstadoPerfil(estado: Boolean!, id_perfil: ID!): Boolean!
-  cambiarEstadoPermisosMenuItem(id_item: ID!, permitido: Boolean!): Boolean!
-  cambiarEstadoPermisosPerfil(id_perfil: ID!, permitido: Boolean!): Boolean!
-  cambiarEstadoSucursal(estado: Boolean!, id_sucursal: ID!): Boolean!
-  crearItem(badge_text: String, created_by: ID, es_clickable: Boolean, etiqueta: String!, icono: String, id_seccion: ID!, muestra_badge: Boolean, orden: Int, parent_id: ID, ruta: String): MenuItem!
-  crearPerfil(descripcion: String, id_empresa: ID!, nombre: String!): Perfil!
-  crearPermisoMenu(id_item: ID!, id_perfil: ID!, permitido: Boolean! = true): PerfilMenuPermiso!
-  crearPermisosMasivos(id_perfil: ID!, ids_items: [ID!]!, permitido: Boolean! = true): [PerfilMenuPermiso!]!
-  crearSeccion(icono: String, nombre: String!, orden: Int): MenuSeccion!
-  crearSucursal(codigo_establecimiento: String, direccion: String, id_empresa: ID!, nombre: String!, telefono: String): Sucursal!
-  crearUsuario(email: String, id_empresa: ID!, id_perfil: ID!, nombre_completo: String, password: String!, scope_acceso: String, username: String!): Usuario!
-  eliminarItem(id_item: ID!): Boolean!
-  eliminarPerfil(id_perfil: ID!): Boolean!
-  eliminarPermisoMenu(id_item: ID!, id_perfil: ID!): Boolean!
-  eliminarSeccion(id_seccion: ID!): Boolean!
-  eliminarSucursal(id_sucursal: ID!): Boolean!
-  eliminarUsuario(id_usuario: ID!): Boolean!
   login(email: String!, password: String!): LoginResponse!
 }
 

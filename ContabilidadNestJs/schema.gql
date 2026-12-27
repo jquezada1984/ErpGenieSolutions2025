@@ -30,6 +30,8 @@ type BalanceComprobacionRow {
   naturaleza: String!
   nombre: String!
   saldo: Float!
+  saldo_final: String!
+  saldo_inicial: String!
   tipo: String!
   total_debe: Float!
   total_haber: Float!

@@ -466,6 +466,50 @@ _UPDATE_PARAM_KEYS = (
 )
 
 
+SP_ITEM_CAMBIAR_ESTADO = text(
+    """
+    SELECT public.sp_item_cambiar_estado(
+      CAST(:id_empresa AS uuid),
+      CAST(:id_item AS uuid),
+      :estado,
+      CAST(:user_id AS uuid)
+    ) AS result
+    """
+)
+
+
+def cambiar_estado_item(
+    id_item: str,
+    id_empresa: str,
+    estado: bool,
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Invoca sp_item_cambiar_estado (sin SQL de escritura embebido)."""
+    uid = (user_id or "").strip() or None
+    try:
+        row = db.session.execute(
+            SP_ITEM_CAMBIAR_ESTADO,
+            {
+                "id_empresa": id_empresa,
+                "id_item": id_item,
+                "estado": bool(estado),
+                "user_id": uid,
+            },
+        ).mappings().first()
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    raw = None if row is None else row.get("result")
+    if isinstance(raw, str):
+        import json
+
+        raw = json.loads(raw)
+    if not isinstance(raw, dict):
+        return {"success": False, "error": "No se pudo cambiar el estado"}
+    return raw
+
+
 def update_item_row(row: Dict[str, Any]) -> int:
     """
     Actualiza la fila indicada. Aísla por id_item + id_empresa (mismo criterio que el alta).

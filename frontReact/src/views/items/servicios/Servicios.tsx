@@ -14,12 +14,12 @@ import {
   Badge,
 } from 'reactstrap';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { gql, useLazyQuery, useMutation, useQuery } from '@apollo/client';
+import { gql, useLazyQuery, useQuery } from '@apollo/client';
 import ReactTable from 'react-table';
 import 'react-table/react-table.css';
 import SelectEmpresa from '../../../components/SelectEmpresa';
 import useJwtPayload from '../../../hooks/useJwtPayload';
-import { listarEstadosVentaItem, listarEstadosCompraItem } from '../../../_apis_/item';
+import { listarEstadosVentaItem, listarEstadosCompraItem, cambiarEstadoItem } from '../../../_apis_/item';
 import './Servicios.scss';
 
 const GET_EMPRESAS = gql`
@@ -69,12 +69,6 @@ const ITEMS_LISTADO_SERVICIOS = gql`
         nombre
       }
     }
-  }
-`;
-
-const ACTUALIZAR_ESTADO_ITEM = gql`
-  mutation ActualizarEstadoItemServicio($id_item: ID!, $estado: Boolean!) {
-    actualizarEstadoItem(id_item: $id_item, estado: $estado)
   }
 `;
 
@@ -133,10 +127,6 @@ const Servicios: React.FC = () => {
 
   const [getItems, { loading: queryLoading }] = useLazyQuery(ITEMS_LISTADO_SERVICIOS, {
     fetchPolicy: 'network-only',
-    errorPolicy: 'all',
-  });
-
-  const [mutateEstado] = useMutation(ACTUALIZAR_ESTADO_ITEM, {
     errorPolicy: 'all',
   });
 
@@ -270,15 +260,9 @@ const Servicios: React.FC = () => {
     async (row: ServicioListRow) => {
       try {
         setError(null);
-        const { data, errors } = await mutateEstado({
-          variables: { id_item: row.id_item, estado: !row.estado },
-        });
-        if (errors?.length) {
-          setError(errors.map((e) => e.message).join(' | '));
-          return;
-        }
-        if (data?.actualizarEstadoItem === false) {
-          setError('No se pudo actualizar el estado del servicio.');
+        const res = await cambiarEstadoItem(row.id_item, !row.estado);
+        if (res && res.success === false) {
+          setError(typeof res.error === 'string' ? res.error : 'No se pudo actualizar el estado del servicio.');
           return;
         }
         await loadServicios();
@@ -287,7 +271,7 @@ const Servicios: React.FC = () => {
         setError(e instanceof Error ? e.message : 'Error al actualizar el estado');
       }
     },
-    [mutateEstado, loadServicios],
+    [loadServicios],
   );
 
   const columns = useMemo(

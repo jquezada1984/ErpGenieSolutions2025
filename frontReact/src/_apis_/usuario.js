@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders } from '../utils/companyIdSesion';
 
 // URL base del Gateway API
 const API_URL = `${import.meta.env.VITE_GATEWAY_URL}/api`;
@@ -13,25 +14,8 @@ const apiClient = axios.create({
 });
 attachUnauthorizedInterceptor(apiClient);
 
-// JWT hacia el gateway (InicioPython exige @jwt_required en /api/usuario)
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  try {
-    if (token) {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      if (payload.id_empresa) {
-        config.headers['X-Company-Id'] = payload.id_empresa;
-      }
-      if (payload.sub) {
-        config.headers['X-User-Id'] = payload.sub;
-      }
-    }
-  } catch {
-    /* ignore */
-  }
+  applySessionHeaders(config);
   return config;
 });
 

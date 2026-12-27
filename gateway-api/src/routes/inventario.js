@@ -15,6 +15,21 @@ module.exports = async function (fastify, opts) {
     }
   });
 
+  fastify.patch('/inventario/estado', async (request, reply) => {
+    try {
+      const body = request.body || {};
+      const data = await inventarioPython.actualizarEstadoInventario(
+        body.id_inventario,
+        body.estado,
+        request,
+      );
+      return reply.code(200).send(data);
+    } catch (err) {
+      const status = err.response?.status || 500;
+      return reply.code(status).send(err.response?.data || { success: false, error: err.message });
+    }
+  });
+
   fastify.put('/inventario/:id', async (request, reply) => {
     try {
       const data = await inventarioPython.actualizarInventario(

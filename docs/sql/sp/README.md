@@ -22,6 +22,12 @@ Convención de nombre: `sp_{dominio}_{accion}.sql`.
 | `sp_stock_valoracion_pmp` | Valoración aproximada (PMP / precio compra) |
 | `sp_contabilidad_procesar_ajuste_inventario` | Asiento diario INV + `id_asiento_contable` |
 
+## Ítem
+
+| Función | Uso |
+|---------|-----|
+| `sp_item_cambiar_estado` | Activa/desactiva ítem por empresa |
+
 ## Configuración empresa / instancia (2026-09)
 
 | Función | Uso |

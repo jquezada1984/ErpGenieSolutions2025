@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { attachUnauthorizedInterceptor } from '../utils/sessionAuth';
+import { applySessionHeaders } from '../utils/companyIdSesion';
 
 // URL base del Gateway Fastify
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3002';
@@ -15,10 +16,7 @@ attachUnauthorizedInterceptor(gatewayClient);
 
 // Interceptor para enviar token en peticiones GraphQL/REST (mismo comportamiento que Apollo)
 gatewayClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  applySessionHeaders(config);
   return config;
 });
 

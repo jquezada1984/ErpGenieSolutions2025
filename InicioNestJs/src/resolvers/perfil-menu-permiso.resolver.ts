@@ -1,9 +1,8 @@
-import { Resolver, Query, Mutation, Args, ID } from '@nestjs/graphql';
+import { Resolver, Query, Args, ID } from '@nestjs/graphql';
 import { PerfilMenuPermiso } from '../entities/perfil-menu-permiso.entity';
 import { PerfilMenuPermisoDto, PerfilMenuPermisoListDto, PermisosPorPerfilDto, PermisosPorMenuItemDto } from '../dto/perfil-menu-permiso.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { NotFoundException } from '@nestjs/common';
 
 @Resolver(() => PerfilMenuPermiso)
 export class PerfilMenuPermisoResolver {
@@ -196,140 +195,6 @@ export class PerfilMenuPermisoResolver {
         .getMany();
       
       return permisos;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  // ===== MUTACIONES =====
-
-  @Mutation(() => PerfilMenuPermiso)
-  async crearPermisoMenu(
-    @Args('id_perfil', { type: () => ID }) id_perfil: string,
-    @Args('id_item', { type: () => ID }) id_item: string,
-    @Args('permitido', { defaultValue: true }) permitido: boolean,
-  ): Promise<PerfilMenuPermiso> {
-    try {
-      // Verificar si ya existe el permiso
-      const permisoExistente = await this.perfilMenuPermisoRepository.findOne({
-        where: { id_perfil, id_item }
-      });
-
-      if (permisoExistente) {
-        throw new Error('El permiso ya existe para este perfil y item de menú');
-      }
-
-      const permiso = this.perfilMenuPermisoRepository.create({
-        id_perfil,
-        id_item,
-        permitido
-      });
-      
-      const permisoGuardado = await this.perfilMenuPermisoRepository.save(permiso);
-      return permisoGuardado;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  @Mutation(() => PerfilMenuPermiso)
-  async actualizarPermisoMenu(
-    @Args('id_perfil', { type: () => ID }) id_perfil: string,
-    @Args('id_item', { type: () => ID }) id_item: string,
-    @Args('permitido') permitido: boolean,
-  ): Promise<PerfilMenuPermiso> {
-    try {
-      const permiso = await this.perfilMenuPermisoRepository.findOne({
-        where: { id_perfil, id_item }
-      });
-
-      if (!permiso) {
-        throw new NotFoundException('Permiso no encontrado');
-      }
-
-      permiso.permitido = permitido;
-      const permisoActualizado = await this.perfilMenuPermisoRepository.save(permiso);
-      return permisoActualizado;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  @Mutation(() => Boolean)
-  async eliminarPermisoMenu(
-    @Args('id_perfil', { type: () => ID }) id_perfil: string,
-    @Args('id_item', { type: () => ID }) id_item: string,
-  ): Promise<boolean> {
-    try {
-      const result = await this.perfilMenuPermisoRepository.delete({
-        id_perfil,
-        id_item
-      });
-      
-      const eliminado = (result.affected || 0) > 0;
-      return eliminado;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  @Mutation(() => [PerfilMenuPermiso])
-  async crearPermisosMasivos(
-    @Args('id_perfil', { type: () => ID }) id_perfil: string,
-    @Args('ids_items', { type: () => [ID] }) ids_items: string[],
-    @Args('permitido', { defaultValue: true }) permitido: boolean,
-  ): Promise<PerfilMenuPermiso[]> {
-    try {
-      const permisos = ids_items.map(id_item => 
-        this.perfilMenuPermisoRepository.create({
-          id_perfil,
-          id_item,
-          permitido
-        })
-      );
-      
-      const permisosGuardados = await this.perfilMenuPermisoRepository.save(permisos);
-      return permisosGuardados;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  @Mutation(() => Boolean)
-  async cambiarEstadoPermisosPerfil(
-    @Args('id_perfil', { type: () => ID }) id_perfil: string,
-    @Args('permitido') permitido: boolean,
-  ): Promise<boolean> {
-    try {
-      const result = await this.perfilMenuPermisoRepository
-        .createQueryBuilder()
-        .update(PerfilMenuPermiso)
-        .set({ permitido })
-        .where('id_perfil = :id_perfil', { id_perfil })
-        .execute();
-      
-      const actualizado = (result.affected || 0) > 0;
-      return actualizado;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  @Mutation(() => Boolean)
-  async cambiarEstadoPermisosMenuItem(
-    @Args('id_item', { type: () => ID }) id_item: string,
-    @Args('permitido') permitido: boolean,
-  ): Promise<boolean> {
-    try {
-      const result = await this.perfilMenuPermisoRepository
-        .createQueryBuilder()
-        .update(PerfilMenuPermiso)
-        .set({ permitido })
-        .where('id_item = :id_item', { id_item })
-        .execute();
-      
-      const actualizado = (result.affected || 0) > 0;
-      return actualizado;
     } catch (error) {
       throw error;
     }

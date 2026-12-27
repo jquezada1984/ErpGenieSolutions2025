@@ -23,6 +23,13 @@ async function actualizarItem(idItem, body, req) {
   return res.data;
 }
 
+async function cambiarEstadoItem(idItem, body, req) {
+  const headers = await ctxHeaders(req, body || {});
+  const id = encodeURIComponent(String(idItem || '').trim());
+  const res = await http.patch(`/api/item/${id}/estado`, body || {}, { headers });
+  return res.data;
+}
+
 /** Actualización solo servicio (tipo SERVICE en catálogo) → ItemPython PUT /api/item/servicio/:id_item */
 async function actualizarItemServicio(idItem, body, req) {
   const headers = await ctxHeaders(req, body || {});
@@ -85,4 +92,5 @@ module.exports = {
   crearEtiquetaCategoria,
   actualizarEtiquetaCategoria,
   cambiarEstadoEtiquetaCategoria,
+  cambiarEstadoItem,
 };

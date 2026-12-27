@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardBody, CardTitle, Button, Form, FormGroup, Label, Input, Alert, Row, Col, Spinner, Badge } from 'reactstrap';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery, useMutation, gql } from '@apollo/client';
+import { useQuery, gql } from '@apollo/client';
+import { actualizarSucursal } from '../../_apis_/sucursal';
 
 // Consulta GraphQL para obtener sucursal
 const GET_SUCURSAL = gql`
@@ -19,34 +20,6 @@ const GET_SUCURSAL = gql`
         ruc
         estado
       }
-    }
-  }
-`;
-
-// Mutación GraphQL para actualizar sucursal - sin refetchQueries
-const ACTUALIZAR_SUCURSAL = gql`
-  mutation ActualizarSucursal(
-    $id_sucursal: ID!
-    $nombre: String
-    $direccion: String
-    $telefono: String
-    $estado: Boolean
-    $codigo_establecimiento: String
-  ) {
-    actualizarSucursal(
-      id_sucursal: $id_sucursal
-      nombre: $nombre
-      direccion: $direccion
-      telefono: $telefono
-      estado: $estado
-      codigo_establecimiento: $codigo_establecimiento
-    ) {
-      id_sucursal
-      nombre
-      direccion
-      telefono
-      estado
-      codigo_establecimiento
     }
   }
 `;
@@ -70,9 +43,6 @@ const EditarSucursal: React.FC = () => {
     variables: { id_sucursal: id },
     skip: !id
   });
-
-  // Mutación GraphQL para actualizar - sin refetchQueries
-  const [actualizarSucursal] = useMutation(ACTUALIZAR_SUCURSAL);
 
   useEffect(() => {
     if (data?.sucursal) {
@@ -115,15 +85,12 @@ const EditarSucursal: React.FC = () => {
     }
 
     try {
-      const result = await actualizarSucursal({
-        variables: {
-          id_sucursal: id,
-          nombre: formData.nombre.trim(),
-          direccion: formData.direccion.trim() || null,
-          telefono: formData.telefono.trim() || null,
-          estado: formData.estado,
-          codigo_establecimiento: formData.codigo_establecimiento
-        }
+      await actualizarSucursal(id, {
+        nombre: formData.nombre.trim(),
+        direccion: formData.direccion.trim() || null,
+        telefono: formData.telefono.trim() || null,
+        estado: formData.estado,
+        codigo_establecimiento: formData.codigo_establecimiento
       });
 
       setSuccess(true);
@@ -132,8 +99,8 @@ const EditarSucursal: React.FC = () => {
       setTimeout(() => {
         navigate('/sucursales');
       }, 2000);
-    } catch (err: any) {
-      setError(err.message || 'Error al actualizar la sucursal');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al actualizar la sucursal');
     } finally {
       setLoading(false);
     }
