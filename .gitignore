@@ -97,3 +97,6 @@ coverage/
 *.bak
 *.backup
 *~ 
+
+# Ejecuciones de las fábricas (telemetría y logs locales)
+fabricas/*/runs/

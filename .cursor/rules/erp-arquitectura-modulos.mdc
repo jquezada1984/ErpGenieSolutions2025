@@ -52,6 +52,14 @@ frontReact → gateway-api (3002) → { dominioNestJs | dominioPython }
 - Multiempresa: ver regla `.cursor/rules/multiempresa-scope.mdc`.
 - **Python y C#/.NET**: no SQL ad-hoc; solo SP/funciones en BD (`.cursor/rules/acceso-bd-solo-sp.mdc`).
 
+### Fábrica de módulos (automatiza el port desde Dolibarr)
+
+- Skill `.cursor/skills/fabrica-modulos/SKILL.md`; fábrica en `fabricas/modulos/` (`AGENTS.md`, `PLANO.md`, `cerebro/`, `pasos/`).
+- Cadena: analizar → SQL/SP → verificar SQL vs BD (solo lectura) → Python → Nest → gateway → front → menú/permisos → checks → revisor independiente → `salida.md`.
+- Criterios comprobables por capa en `fabricas/modulos/cerebro/que-es-bien.md` (`09-checks.py` los verifica).
+- Módulos nuevos: sus queries GraphQL deben entrar en la validación de empresa del gateway (`assert…EmpresaAlignment` en `graphql.js`).
+- Dolibarr de referencia: `C:\proyectos\dolibarcodigo\dolibarr-develop` (solo inspiración, GPLv3). Aplicar SQL, push y merge: siempre la persona.
+
 ## Permisos y `scope_acceso`
 
 Detalle ejecutado: `Plan/PLAN_SCOPE_ACCESO_USUARIOS.md`. Resumen:
