@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from marshmallow import ValidationError
+from sqlalchemy import text
 
 from schemas.inventario_schema import (
     InventarioCreateSchema,
@@ -19,6 +20,11 @@ from repositories.inventario_repository import (
     update_estado_inventario,
     update_inventario_row,
 )
+from utils.db import db
+
+MSG_EMPRESA_INMUTABLE = "No se permite cambiar la empresa propietaria de un inventario existente."
+MSG_ALMACEN_OTRA_EMPRESA = "El almacén seleccionado no pertenece a la empresa del inventario."
+MSG_ALMACEN_INEXISTENTE = "El almacén seleccionado no existe."
 
 
 def _uuid_or_none(value: Optional[str]) -> Optional[str]:
@@ -30,6 +36,40 @@ def _uuid_or_none(value: Optional[str]) -> Optional[str]:
         return s
     except ValueError:
         return None
+
+
+def _norm_id(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def _obtener_id_empresa_almacen(id_almacen: str) -> Optional[str]:
+    row = (
+        db.session.execute(
+            text(
+                """
+                SELECT id_empresa::text AS id_empresa
+                FROM public.almacen
+                WHERE id_almacen = CAST(:id_almacen AS uuid)
+                LIMIT 1
+                """
+            ),
+            {"id_almacen": id_almacen},
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        return None
+    empresa = row.get("id_empresa")
+    return _norm_id(empresa) or None
+
+
+def _validar_almacen_pertenece_empresa(id_almacen: str, id_empresa: str) -> None:
+    empresa_almacen = _obtener_id_empresa_almacen(id_almacen)
+    if not empresa_almacen:
+        raise ValidationError({"id_almacen": [MSG_ALMACEN_INEXISTENTE]})
+    if empresa_almacen != _norm_id(id_empresa):
+        raise ValidationError({"id_almacen": [MSG_ALMACEN_OTRA_EMPRESA]})
 
 
 def servicio_crear_inventario(
@@ -60,6 +100,8 @@ def servicio_crear_inventario(
     dup = find_inventario_by_ref_empresa(str(id_empresa).strip(), inventario_ref)
     if dup is not None:
         raise ValueError("inventario_ref_duplicado")
+
+    _validar_almacen_pertenece_empresa(id_almacen, str(id_empresa).strip())
 
     now = datetime.now(timezone.utc)
     row: Dict[str, Any] = {
@@ -119,12 +161,17 @@ def servicio_actualizar_inventario(
     inventario_ref = str(data["inventario_ref"]).strip()
     etiqueta = str(data["etiqueta"]).strip()
     id_almacen = str(data["id_almacen"]).strip()
+    id_empresa_propietaria = _norm_id(entity.id_empresa)
 
-    dup = find_otro_inventario_misma_ref(id_empresa, inventario_ref, id_inv)
+    if id_empresa != id_empresa_propietaria:
+        raise ValidationError({"id_empresa": [MSG_EMPRESA_INMUTABLE]})
+
+    _validar_almacen_pertenece_empresa(id_almacen, id_empresa_propietaria)
+
+    dup = find_otro_inventario_misma_ref(id_empresa_propietaria, inventario_ref, id_inv)
     if dup is not None:
         raise ValueError("inventario_ref_duplicado")
 
-    entity.id_empresa = id_empresa
     entity.inventario_ref = inventario_ref
     entity.etiqueta = etiqueta
     entity.id_almacen = id_almacen

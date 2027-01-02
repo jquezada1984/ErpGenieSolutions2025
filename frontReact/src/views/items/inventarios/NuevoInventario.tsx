@@ -18,7 +18,6 @@ import { useNavigate } from 'react-router-dom';
 import SelectEmpresa from '../../../components/SelectEmpresa';
 import SearchableSelect from '../../../components/SearchableSelect';
 import useJwtPayload from '../../../hooks/useJwtPayload';
-import { listarAlmacenes } from '../../../_apis_/gateway';
 import { crearInventario } from '../../../_apis_/inventario';
 import '../ConfiguracionItem.scss';
 
@@ -44,10 +43,24 @@ const GET_ITEMS_PRODUCTO = gql`
   }
 `;
 
+const ALMACENES_LISTADO = gql`
+  query AlmacenesListadoNuevoInventario($id_empresa: ID!) {
+    almacenesListado(id_empresa: $id_empresa) {
+      id_almacen
+      id_empresa
+      almacen_ref
+      nombre
+      estado
+    }
+  }
+`;
+
 type AlmacenRow = {
   id_almacen: string;
-  almacen_ref?: string;
+  id_empresa?: string | null;
+  almacen_ref?: string | null;
   nombre: string;
+  estado?: boolean | null;
 };
 
 type ItemRow = {
@@ -72,8 +85,6 @@ const NuevoInventario: React.FC = () => {
   const [productoEspecifico, setProductoEspecifico] = useState<string | null>(null);
   const [filtroEtiquetasCategorias, setFiltroEtiquetasCategorias] = useState('');
 
-  const [almacenes, setAlmacenes] = useState<AlmacenRow[]>([]);
-  const [loadingAlmacenes, setLoadingAlmacenes] = useState(false);
   const [loadingCrear, setLoadingCrear] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
@@ -91,27 +102,29 @@ const NuevoInventario: React.FC = () => {
     }
   }, [scope, idEmpresaUsuario, idEmpresa]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadingAlmacenes(true);
-    listarAlmacenes()
-      .then((list) => {
-        if (cancelled) return;
-        setAlmacenes(Array.isArray(list) ? list : []);
-      })
-      .catch(() => {
-        if (!cancelled) setAlmacenes([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingAlmacenes(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const idEmpresaActiva = scope === 'GLOBAL' ? idEmpresa : idEmpresaUsuario || idEmpresa;
+
+  const {
+    data: almacenesData,
+    loading: loadingAlmacenes,
+    error: errorAlmacenes,
+  } = useQuery<{ almacenesListado: AlmacenRow[] }>(ALMACENES_LISTADO, {
+    variables: { id_empresa: idEmpresaActiva },
+    skip: !idEmpresaActiva,
+    fetchPolicy: 'network-only',
+    errorPolicy: 'all',
+  });
+
+  const almacenes = useMemo(() => {
+    if (!idEmpresaActiva) return [];
+    const list = Array.isArray(almacenesData?.almacenesListado) ? almacenesData.almacenesListado : [];
+    return list.filter((a) => String(a?.id_empresa ?? '').trim() === String(idEmpresaActiva).trim());
+  }, [almacenesData?.almacenesListado, idEmpresaActiva]);
+
+  useEffect(() => {
+    setIdAlmacen('');
+    setProductoEspecifico(null);
+  }, [idEmpresaActiva]);
 
   const { data: itemsData, loading: loadingItems } = useQuery<{ itemsListado: ItemRow[] }>(
     GET_ITEMS_PRODUCTO,
@@ -139,6 +152,9 @@ const NuevoInventario: React.FC = () => {
       });
   }, [itemsData?.itemsListado]);
 
+  const almacenesDeshabilitados =
+    !idEmpresaActiva || loadingAlmacenes || Boolean(errorAlmacenes);
+
   const onCrear = async () => {
     setError(null);
     setOk(null);
@@ -147,6 +163,9 @@ const NuevoInventario: React.FC = () => {
     if (!inventarioRef.trim()) nextErr.inventario_ref = 'La referencia es obligatoria';
     if (!etiqueta.trim()) nextErr.etiqueta = 'La etiqueta es obligatoria';
     if (!idAlmacen) nextErr.id_almacen = 'Debe seleccionar almacén';
+    else if (!almacenes.some((a) => String(a.id_almacen) === String(idAlmacen))) {
+      nextErr.id_almacen = 'Debe seleccionar un almacén de la empresa';
+    }
     setFieldErr(nextErr);
     if (Object.keys(nextErr).length > 0) {
       setError('Revise los campos obligatorios.');
@@ -244,6 +263,9 @@ const NuevoInventario: React.FC = () => {
 
           {ok && <Alert color="info">{ok}</Alert>}
           {error && <Alert color="danger">{error}</Alert>}
+          {errorAlmacenes && (
+            <Alert color="danger">Error al cargar almacenes: {errorAlmacenes.message}</Alert>
+          )}
 
           <p className="text-muted mb-3">
             Complete los datos del inventario y haga clic en <b>Crear inventario</b>.
@@ -267,7 +289,9 @@ const NuevoInventario: React.FC = () => {
                         value={idEmpresa}
                         onChange={(val) => {
                           setIdEmpresa(val ?? '');
-                          setFieldErr((p) => ({ ...p, id_empresa: '' }));
+                          setIdAlmacen('');
+                          setProductoEspecifico(null);
+                          setFieldErr((p) => ({ ...p, id_empresa: '', id_almacen: '' }));
                         }}
                         empresas={empresas}
                         isLoading={loadingEmpresas}
@@ -328,9 +352,19 @@ const NuevoInventario: React.FC = () => {
                         setIdAlmacen(e.target.value);
                         setFieldErr((p) => ({ ...p, id_almacen: '' }));
                       }}
-                      disabled={loadingAlmacenes}
+                      disabled={almacenesDeshabilitados}
                     >
-                      <option value="">{loadingAlmacenes ? 'Cargando...' : 'Seleccionar'}</option>
+                      {!idEmpresaActiva ? (
+                        <option value="">Seleccione empresa</option>
+                      ) : loadingAlmacenes ? (
+                        <option value="">Cargando...</option>
+                      ) : errorAlmacenes ? (
+                        <option value="">No se pudo cargar almacenes</option>
+                      ) : almacenes.length === 0 ? (
+                        <option value="">No hay almacenes disponibles</option>
+                      ) : (
+                        <option value="">Seleccionar</option>
+                      )}
                       {almacenes.map((a) => (
                         <option key={a.id_almacen} value={a.id_almacen}>
                           {a.almacen_ref ? `${a.almacen_ref} - ${a.nombre}` : a.nombre}
@@ -338,6 +372,9 @@ const NuevoInventario: React.FC = () => {
                       ))}
                     </Input>
                     {fieldErr.id_almacen && <FormText color="danger">{fieldErr.id_almacen}</FormText>}
+                    {idEmpresaActiva && !loadingAlmacenes && !errorAlmacenes && almacenes.length === 0 && (
+                      <FormText color="muted">No hay almacenes disponibles para esta empresa.</FormText>
+                    )}
                   </FormGroup>
                 </Col>
 
@@ -406,6 +443,11 @@ const NuevoInventario: React.FC = () => {
               {!idEmpresaActiva && scope === 'GLOBAL' && (
                 <Alert color="warning" className="mt-2 mb-0 py-2">
                   Seleccione una empresa para cargar productos y continuar.
+                </Alert>
+              )}
+              {!idEmpresaActiva && scope !== 'GLOBAL' && (
+                <Alert color="warning" className="mt-2 mb-0 py-2">
+                  No hay contexto empresarial para cargar almacenes y productos.
                 </Alert>
               )}
             </CardBody>

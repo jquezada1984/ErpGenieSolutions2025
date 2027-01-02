@@ -23,6 +23,11 @@ export class ItemsService {
   ) {}
 
   async listado(f: ItemsListadoFiltros): Promise<Item[]> {
+    const idEmpresa = f.id_empresa?.trim();
+    if (!idEmpresa) {
+      return [];
+    }
+
     const qb = this.itemRepo
       .createQueryBuilder('item')
       .leftJoinAndSelect('item.empresa', 'empresa')
@@ -37,9 +42,7 @@ export class ItemsService {
       });
     }
 
-    if (f.id_empresa?.trim()) {
-      qb.andWhere('item.id_empresa = :idEmp', { idEmp: f.id_empresa.trim() });
-    }
+    qb.andWhere('item.id_empresa = :idEmp', { idEmp: idEmpresa });
     if (f.producto_ref?.trim()) {
       qb.andWhere('LOWER(item.producto_ref) LIKE LOWER(:pr)', {
         pr: `%${f.producto_ref.trim()}%`,
